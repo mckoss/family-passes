@@ -1,0 +1,87 @@
+import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { defineConfig, type Plugin } from 'vite';
+import { VitePWA } from 'vite-plugin-pwa';
+
+// GitHub Pages serves project sites from /<repo>/; the deploy workflow sets BASE_PATH.
+const base = process.env.BASE_PATH || '/';
+
+// Single source of truth for the app version (semver): package.json.
+const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string };
+
+/**
+ * The OCR engine (tesseract.js) loads its worker, WebAssembly core and language data by URL at run
+ * time, so they are served as static files from /ocr/ instead of being bundled. They are copied from
+ * node_modules rather than committed (about 15 MB; a device downloads roughly 7 MB of it, once).
+ */
+function ocrAssets(): Plugin {
+  const files = [
+    'tesseract.js/dist/worker.min.js',
+    'tesseract.js-core/tesseract-core-lstm.wasm.js',
+    'tesseract.js-core/tesseract-core-simd-lstm.wasm.js',
+    'tesseract.js-core/tesseract-core-relaxedsimd-lstm.wasm.js',
+    '@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz',
+  ];
+  return {
+    name: 'ocr-assets',
+    buildStart() {
+      const out = fileURLToPath(new URL('./public/ocr/', import.meta.url));
+      mkdirSync(out, { recursive: true });
+      for (const f of files) {
+        const src = fileURLToPath(new URL(`./node_modules/${f}`, import.meta.url));
+        const dest = out + f.slice(f.lastIndexOf('/') + 1);
+        if (!existsSync(dest) || statSync(dest).size !== statSync(src).size) copyFileSync(src, dest);
+      }
+    },
+  };
+}
+
+export default defineConfig({
+  base,
+  define: {
+    __APP_VERSION__: JSON.stringify(version),
+  },
+  build: {
+    target: 'es2022',
+  },
+  plugins: [
+    ocrAssets(),
+    VitePWA({
+      registerType: 'prompt',
+      injectRegister: false,
+      includeManifestIcons: false, // already matched by globPatterns
+      manifest: {
+        name: 'WSF Pass Manager',
+        short_name: 'Ferry Passes',
+        description:
+          'Show your Washington State Ferries multi-ride passes at the kiosk and keep count of the rides left. Works offline; your passes stay on your device.',
+        theme_color: '#00694e',
+        background_color: '#f4f6f5',
+        display: 'standalone',
+        orientation: 'portrait',
+        categories: ['travel', 'utilities'],
+        icons: [
+          { src: 'icons/pwa-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: 'icons/pwa-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: 'icons/maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        ],
+      },
+      workbox: {
+        globPatterns: ['**/*.{js,css,html,svg,png}'],
+        // The OCR engine is only needed to read a pass from an image. It is cached the first time
+        // it is used instead of being downloaded by everyone up front.
+        globIgnores: ['ocr/**'],
+        navigateFallback: 'index.html',
+        cleanupOutdatedCaches: true,
+        runtimeCaching: [
+          {
+            urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.includes('/ocr/'),
+            handler: 'CacheFirst',
+            options: { cacheName: 'ocr-engine', expiration: { maxEntries: 8 } },
+          },
+        ],
+      },
+      devOptions: { enabled: false },
+    }),
+  ],
+});

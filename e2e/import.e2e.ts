@@ -1,0 +1,77 @@
+import { expect, test } from '@playwright/test';
+import { CAR, failOnPageErrors, freshApp, passScreenshot, remaining, scanShownCode, WALK } from './helpers';
+
+test.beforeEach(async ({ page }) => {
+  await freshApp(page);
+});
+
+test('a screenshot of a pass fills in the number, name, rides and expiration', async ({ page }, testInfo) => {
+  const check = failOnPageErrors(page);
+  const shot = await passScreenshot(page, testInfo, 'car.png', {
+    number: CAR,
+    title: 'Mu-Cl Vehicle U22&#39;<br>20 Ride',
+    expires: '02/20/27',
+  });
+  await page.click('#add-open');
+  await page.setInputFiles('#image-file', shot);
+  await expect(page.locator('#import-status')).toContainText('Read the pass from the image', { timeout: 20_000 });
+
+  await expect(page.locator('#f-number')).toHaveValue(CAR);
+  await expect(page.locator('input[name="kind"][value="vehicle"]')).toBeChecked();
+  await expect(page.locator('#f-name')).toHaveValue(/Vehicle U22.* 20 Ride/);
+  await expect(page.locator('#f-total')).toHaveValue('20');
+  await expect(page.locator('#f-remaining')).toHaveValue('20');
+  await expect(page.locator('#f-expires')).toHaveValue('2027-02-20');
+  await expect(page.locator('#f-order')).toHaveValue('20261023-12345678');
+
+  await page.click('#pass-save');
+  await expect(remaining(page)).toHaveText('20 rides');
+  expect(await scanShownCode(page)).toBe(CAR);
+  check();
+});
+
+test('a passenger pass screenshot is recognized as one, with 10 rides', async ({ page }, testInfo) => {
+  const shot = await passScreenshot(page, testInfo, 'walk.png', { number: WALK, title: 'Mu-Cl Adult<br>10 Ride', expires: '01/05/27' });
+  await page.click('#add-open');
+  await page.setInputFiles('#image-file', shot);
+  await expect(page.locator('#import-status')).toContainText('Read the pass from the image', { timeout: 20_000 });
+  await expect(page.locator('#f-number')).toHaveValue(WALK);
+  await expect(page.locator('input[name="kind"][value="passenger"]')).toBeChecked();
+  await expect(page.locator('#f-total')).toHaveValue('10');
+  await expect(page.locator('#f-expires')).toHaveValue('2027-01-05');
+});
+
+test('pasting a screenshot on the list opens the form and reads it', async ({ page }, testInfo) => {
+  const shot = await passScreenshot(page, testInfo, 'car.png', { number: CAR, title: 'Vehicle 20 Ride', expires: '02/20/27' });
+  const bytes = [...(await import('node:fs')).readFileSync(shot)];
+  await page.evaluate((data) => {
+    const dt = new DataTransfer();
+    dt.items.add(new File([new Uint8Array(data)], 'pass.png', { type: 'image/png' }));
+    document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+  }, bytes);
+  await expect(page.locator('#pass-dialog')).toBeVisible();
+  await expect(page.locator('#f-number')).toHaveValue(CAR, { timeout: 20_000 });
+});
+
+test('without a readable QR code the printed number is used, with a warning', async ({ page }, testInfo) => {
+  const shot = await passScreenshot(page, testInfo, 'noqr.png', { number: CAR, title: 'Vehicle 20 Ride', expires: '02/20/27', noQr: true });
+  await page.click('#add-open');
+  await page.setInputFiles('#image-file', shot);
+  await expect(page.locator('#import-status')).toContainText('Check it digit by digit', { timeout: 20_000 });
+  await expect(page.locator('#import-status')).toHaveClass(/warn/);
+  await expect(page.locator('#f-number')).toHaveValue(CAR);
+});
+
+test('an image with no pass in it says so and changes nothing', async ({ page }, testInfo) => {
+  const blank = await page.context().newPage();
+  await blank.setViewportSize({ width: 300, height: 300 });
+  await blank.setContent('<body style="background:#8a7"></body>');
+  const path = testInfo.outputPath('blank.png');
+  await blank.screenshot({ path });
+  await blank.close();
+
+  await page.click('#add-open');
+  await page.setInputFiles('#image-file', path);
+  await expect(page.locator('#import-status')).toContainText('Couldn’t find a pass', { timeout: 20_000 });
+  await expect(page.locator('#f-number')).toHaveValue('');
+});

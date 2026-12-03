@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>WSF Pass Manager</title>
+    <meta name="description" content="Show your Washington State Ferries multi-ride passes at the kiosk and keep count of the rides left. Works offline; your passes stay on your device." />
+    <meta name="theme-color" content="#00694e" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Ferry Passes" />
+  </head>
+  <body>
+    <header class="app-header">
+      <a class="icon-btn" id="back" href="#/" aria-label="Back to all passes" hidden>
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+      </a>
+      <div class="brand">
+        <img src="/favicon.svg" alt="" width="28" height="28" />
+        <span class="brand-name">Ferry Passes</span>
+        <span class="version" id="app-version"></span>
+      </div>
+      <button type="button" class="btn primary small" id="add-open">Add pass</button>
+      <button type="button" class="icon-btn" id="settings-open" aria-label="Settings and backup">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="currentColor"><circle cx="12" cy="5" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="12" cy="19" r="1.9"/></svg>
+      </button>
+    </header>
+
+    <main>
+      <section id="view-home" aria-labelledby="home-heading">
+        <h1 id="home-heading" class="visually-hidden">Your passes</h1>
+        <ul class="pass-list" id="pass-list"></ul>
+        <div class="empty-state" id="empty" hidden>
+          <p class="empty-title">No passes yet</p>
+          <p>Add a pass from a screenshot of it, or by pasting its number. It is stored on this device and its QR code works offline.</p>
+          <button type="button" class="btn primary" id="empty-add">Add a pass</button>
+        </div>
+        <div class="home-links">
+          <a class="btn" id="buy-link" target="_blank" rel="noopener">Buy or reload a pass at WSF</a>
+          <p class="hint">Opens the Washington State Ferries store in your browser. When you have the new pass, come back here and add it.</p>
+        </div>
+      </section>
+
+      <section id="view-pass" aria-labelledby="pass-name" hidden>
+        <nav class="pass-switch" id="pass-switch" aria-label="Switch pass"></nav>
+        <div class="present">
+          <div class="qr-card">
+            <div class="qr" id="qr" role="img"></div>
+            <button type="button" class="number" id="number" title="Copy pass number"></button>
+          </div>
+          <h1 class="pass-name" id="pass-name"></h1>
+          <p class="remaining"><strong id="remaining"></strong> <span id="remaining-of"></span></p>
+          <p class="expiry" id="expiry"></p>
+          <p class="notice" id="notice" hidden></p>
+
+          <div class="use-row">
+            <div class="stepper" id="stepper" role="group" aria-label="Riders">
+              <button type="button" class="btn" id="count-down" aria-label="Fewer riders">−</button>
+              <output id="count" aria-live="polite">1</output>
+              <button type="button" class="btn" id="count-up" aria-label="More riders">+</button>
+            </div>
+            <button type="button" class="btn primary big" id="use"></button>
+          </div>
+
+          <div class="pass-actions">
+            <button type="button" class="btn" id="check">Check on WSF</button>
+            <button type="button" class="btn" id="fix-count">Correct count</button>
+            <button type="button" class="btn" id="edit">Edit</button>
+          </div>
+          <p class="hint" id="check-hint">“Check on WSF” copies the pass number and opens the WSF store, where you can paste it to see or reload the pass.</p>
+
+          <section class="history" aria-labelledby="history-heading">
+            <div class="history-head">
+              <h2 id="history-heading">History</h2>
+              <button type="button" class="btn small" id="undo">Undo last</button>
+            </div>
+            <ol class="log" id="log" reversed></ol>
+            <p class="hint" id="log-empty">Nothing yet. Rides you use are listed here.</p>
+          </section>
+        </div>
+      </section>
+    </main>
+
+    <footer class="app-footer">
+      <span>Your passes stay on this device. No account, no tracking.</span>
+      <span id="offline-status"></span>
+    </footer>
+
+    <dialog id="pass-dialog" class="sheet" aria-labelledby="pass-dialog-title" closedby="none">
+      <form id="pass-form" method="dialog" autocomplete="off">
+        <div class="dialog-head">
+          <h1 id="pass-dialog-title">Add a pass</h1>
+          <button type="button" class="btn small danger" id="pass-delete" hidden>Delete pass</button>
+        </div>
+
+        <div class="import" id="import">
+          <button type="button" class="btn" id="image-btn">Read from an image…</button>
+          <input type="file" id="image-file" accept="image/*" hidden />
+          <p class="hint">Choose or paste a screenshot of the pass. The pass number is read from its QR code, and the name, rides and expiration date from the text.</p>
+          <p class="import-status" id="import-status" role="status" hidden></p>
+        </div>
+
+        <label class="field">
+          <span class="label">Pass number</span>
+          <input type="text" id="f-number" inputmode="numeric" spellcheck="false" autocapitalize="off" required />
+        </label>
+
+        <fieldset class="field">
+          <legend class="label">Type</legend>
+          <div class="segmented">
+            <label><input type="radio" name="kind" value="vehicle" /><span>Vehicle</span></label>
+            <label><input type="radio" name="kind" value="passenger" /><span>Passenger</span></label>
+          </div>
+        </fieldset>
+
+        <label class="field">
+          <span class="label">Name</span>
+          <input type="text" id="f-name" maxlength="60" placeholder="e.g. Car, Mukilteo–Clinton" />
+        </label>
+
+        <div class="field-row">
+          <label class="field">
+            <span class="label">Rides on the pass</span>
+            <input type="number" id="f-total" min="1" max="999" step="1" inputmode="numeric" required />
+          </label>
+          <label class="field">
+            <span class="label">Rides left</span>
+            <input type="number" id="f-remaining" min="0" max="999" step="1" inputmode="numeric" required />
+          </label>
+        </div>
+
+        <label class="field">
+          <span class="label">Expiration date</span>
+          <input type="date" id="f-expires" />
+        </label>
+
+        <label class="field">
+          <span class="label">Order number <span class="muted">(optional)</span></span>
+          <input type="text" id="f-order" maxlength="40" spellcheck="false" />
+        </label>
+
+        <div class="form-foot">
+          <p class="discard-note" id="discard-note">You have unsaved changes.</p>
+          <div class="dialog-actions">
+            <span class="spacer"></span>
+            <button type="button" class="btn danger" id="pass-discard" aria-describedby="discard-note" hidden>Discard</button>
+            <button type="button" class="btn" id="pass-cancel">Cancel</button>
+            <button type="submit" class="btn primary" id="pass-save" value="save">Save</button>
+          </div>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="count-dialog" aria-labelledby="count-dialog-title" closedby="any">
+      <form method="dialog" id="count-form">
+        <h1 id="count-dialog-title">Correct the count</h1>
+        <p>Set the rides left to match what WSF shows.</p>
+        <label class="field">
+          <span class="label">Rides left</span>
+          <input type="number" id="count-input" min="0" max="999" step="1" inputmode="numeric" required autofocus />
+        </label>
+        <div class="dialog-actions">
+          <span class="spacer"></span>
+          <button type="button" class="btn" id="count-cancel">Cancel</button>
+          <button class="btn primary" value="save">Save</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="delete-dialog" aria-labelledby="delete-title">
+      <form method="dialog">
+        <h1 id="delete-title">Delete this pass?</h1>
+        <p>“<span id="delete-name"></span>” and its ride history will be removed from this device. If it still has rides on it, save the pass number somewhere first.</p>
+        <div class="dialog-actions">
+          <span class="spacer"></span>
+          <button class="btn" value="cancel" autofocus>Keep</button>
+          <button class="btn danger" value="delete">Delete</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="settings-dialog" class="sheet" aria-labelledby="settings-title" closedby="any">
+      <h1 id="settings-title">Settings</h1>
+      <label class="field">
+        <span class="label">WSF store link</span>
+        <input type="url" id="wsf-url" inputmode="url" spellcheck="false" autocapitalize="off" />
+        <span class="hint">The page opened to buy, reload or check a pass. Paste a different link here if this one stops working.</span>
+      </label>
+      <div class="settings-row">
+        <button type="button" class="btn small" id="wsf-url-reset">Use the default link</button>
+      </div>
+
+      <h2>Backup</h2>
+      <p class="hint">Passes are kept only in this browser on this device. Save a backup file to move them to another phone or to keep a copy.</p>
+      <div class="settings-row">
+        <button type="button" class="btn" id="export">Save backup</button>
+        <button type="button" class="btn" id="import-backup">Restore backup…</button>
+        <input type="file" id="backup-file" accept="application/json,.json" hidden />
+      </div>
+
+      <div class="settings-row" id="install-row" hidden>
+        <button type="button" class="btn" id="install-btn">Install as an app</button>
+      </div>
+
+      <form method="dialog" class="dialog-actions">
+        <span class="spacer"></span>
+        <button class="btn primary" autofocus>Done</button>
+      </form>
+    </dialog>
+
+    <div role="region" aria-label="Notifications" class="toast-region">
+      <div class="toast" id="toast" popover="manual">
+        <span id="toast-text"></span>
+        <button type="button" class="toast-action" id="toast-action" hidden></button>
+        <button type="button" class="toast-close" id="toast-close" aria-label="Dismiss">×</button>
+      </div>
+    </div>
+    <div class="visually-hidden" id="announcer" aria-live="polite"></div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

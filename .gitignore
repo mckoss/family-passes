@@ -1,0 +1,11 @@
+node_modules
+dist
+dev-dist
+dist-e2e
+test-results
+playwright-report
+blob-report
+# OCR engine files, copied from node_modules at build time (see vite.config.ts)
+public/ocr
+*.log
+.DS_Store

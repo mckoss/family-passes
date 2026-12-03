@@ -1,0 +1,839 @@
+:root {
+  --bg: #f4f6f5;
+  --surface: #ffffff;
+  --surface-2: #edf1ef;
+  --border: #d9dfdc;
+  --text: #14191a;
+  --muted: #586460;
+  --accent: #00694e;
+  --accent-hover: #00553f;
+  --accent-text: #ffffff;
+  --accent-soft: #dff1ea;
+  --danger: #b42318;
+  --bad-bg: #fde8e6;
+  --bad-text: #8f1d14;
+  --warn-bg: #fff3d6;
+  --warn-text: #6f4500;
+  --radius: 14px;
+  --shadow: 0 1px 2px rgb(16 24 40 / 6%), 0 1px 3px rgb(16 24 40 / 8%);
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0e1312;
+    --surface: #171d1b;
+    --surface-2: #202826;
+    --border: #2d3835;
+    --text: #e7ecea;
+    --muted: #9aa8a3;
+    --accent: #3fc79f;
+    --accent-hover: #63d6b3;
+    --accent-text: #04241a;
+    --accent-soft: #173a30;
+    --danger: #ff8278;
+    --bad-bg: #44201d;
+    --bad-text: #ffb4ac;
+    --warn-bg: #3a2e12;
+    --warn-text: #ffd27a;
+    --shadow: none;
+    color-scheme: dark;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+}
+
+body {
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  font-size: 16px;
+  line-height: 1.45;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  -webkit-text-size-adjust: 100%;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.muted {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  outline-offset: 2px;
+}
+
+/* ---------- header ---------- */
+
+.app-header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 8px
+    max(12px, env(safe-area-inset-left));
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 650;
+  font-size: 17px;
+  white-space: nowrap;
+  margin-right: auto;
+  min-width: 0;
+}
+
+.version {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  align-self: flex-end;
+  margin-bottom: 3px;
+}
+
+.icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  flex: none;
+}
+
+.icon-btn:hover {
+  background: var(--surface-2);
+}
+
+/* ---------- buttons ---------- */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 46px;
+  padding: 8px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.btn.primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+
+.btn.danger {
+  color: var(--danger);
+}
+
+.btn.small {
+  min-height: 38px;
+  padding: 5px 12px;
+  font-size: 14.5px;
+}
+
+.btn.big {
+  min-height: 60px;
+  font-size: 19px;
+  flex: 1;
+}
+
+/* ---------- layout ---------- */
+
+main {
+  flex: 1;
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 14px max(14px, env(safe-area-inset-right)) 24px max(14px, env(safe-area-inset-left));
+}
+
+.app-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 16px;
+  padding: 12px 16px max(12px, env(safe-area-inset-bottom));
+  color: var(--muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+/* ---------- home ---------- */
+
+.pass-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.pass-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  color: inherit;
+  text-decoration: none;
+}
+
+.pass-card:hover {
+  border-color: var(--accent);
+}
+
+.kind-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  flex: none;
+}
+
+.pass-card-main {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.pass-card-name {
+  font-weight: 650;
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+
+.pass-card-meta {
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+.pass-card-count {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.2;
+}
+
+.pass-card-count strong {
+  color: var(--text);
+  font-size: 32px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.05;
+}
+
+.chip {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 650;
+}
+
+.chip.bad,
+.notice.bad {
+  background: var(--bad-bg);
+  color: var(--bad-text);
+}
+
+.chip.warn,
+.notice.warn {
+  background: var(--warn-bg);
+  color: var(--warn-text);
+}
+
+.empty-state {
+  padding: 28px 20px;
+  text-align: center;
+  background: var(--surface);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  color: var(--muted);
+}
+
+.empty-title {
+  margin: 0 0 4px;
+  color: var(--text);
+  font-size: 18px;
+  font-weight: 650;
+}
+
+.home-links {
+  display: grid;
+  gap: 8px;
+  margin-top: 22px;
+}
+
+/* ---------- pass view ---------- */
+
+.pass-switch {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 12px;
+  background: var(--surface-2);
+  border-radius: 14px;
+  overflow-x: auto;
+}
+
+.pass-switch a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex: 1 0 0;
+  min-width: 0;
+  min-height: 46px;
+  padding: 4px 10px;
+  border-radius: 11px;
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 14.5px;
+  text-decoration: none;
+}
+
+.pass-switch a[aria-current='page'] {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+
+.pass-switch .kind-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+}
+
+.pass-switch .kind-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.switch-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.switch-count {
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.present {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+}
+
+/* Always black on white, in dark mode too: that is what the terminal's scanner reads best. */
+.qr-card {
+  width: min(100%, 52dvh, 420px);
+  padding: 6px 6px 10px;
+  background: #fff;
+  color: #000;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  box-shadow: var(--shadow);
+}
+
+.qr {
+  aspect-ratio: 1;
+}
+
+.qr svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.qr-error {
+  padding: 40px 16px;
+}
+
+.number {
+  display: block;
+  width: 100%;
+  min-height: 40px;
+  padding: 4px 8px;
+  border: 0;
+  background: transparent;
+  color: #000;
+  font: 600 clamp(14px, 4.4vw, 19px) / 1.3 ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  letter-spacing: 0.02em;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  user-select: all;
+}
+
+.pass-name {
+  margin: 12px 0 0;
+  font-size: 19px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.remaining {
+  margin: 0;
+  color: var(--muted);
+  font-size: 17px;
+}
+
+.remaining strong {
+  color: var(--text);
+  font-size: 34px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.expiry {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14.5px;
+}
+
+.expiry.expired {
+  color: var(--bad-text);
+  font-weight: 650;
+}
+
+.notice {
+  margin: 8px 0 0;
+  padding: 8px 14px;
+  border-radius: 12px;
+  font-size: 14.5px;
+  font-weight: 550;
+}
+
+.use-row {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  width: 100%;
+  margin-top: 14px;
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  background: var(--surface-2);
+  border-radius: 14px;
+}
+
+.stepper .btn {
+  width: 52px;
+  min-height: 54px;
+  padding: 0;
+  font-size: 26px;
+  line-height: 1;
+}
+
+.stepper output {
+  min-width: 2ch;
+  font-size: 24px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.pass-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+  margin: 12px 0 6px;
+}
+
+.pass-actions .btn {
+  flex: 1 1 auto;
+}
+
+.history {
+  width: 100%;
+  margin-top: 20px;
+  text-align: left;
+}
+
+.history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+
+.history h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.log {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.log li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  font-size: 14.5px;
+}
+
+.log li + li {
+  border-top: 1px solid var(--border);
+}
+
+.log time {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* ---------- forms ---------- */
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  margin: 0 0 14px;
+  padding: 0;
+  border: 0;
+}
+
+.label {
+  padding: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.field-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+input[type='text'],
+input[type='number'],
+input[type='date'],
+input[type='url'] {
+  width: 100%;
+  min-height: 46px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+#f-number {
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+}
+
+.segmented {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 4px;
+  padding: 4px;
+  background: var(--surface-2);
+  border-radius: 12px;
+}
+
+.segmented label {
+  position: relative;
+  display: block;
+}
+
+.segmented input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  margin: 0;
+  cursor: pointer;
+}
+
+.segmented span {
+  display: grid;
+  place-items: center;
+  min-height: 40px;
+  border-radius: 9px;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.segmented input:checked + span {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+
+.segmented input:focus-visible + span {
+  outline: 3px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  outline-offset: 2px;
+}
+
+.import {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 16px;
+  padding: 12px;
+  background: var(--surface-2);
+  border-radius: 12px;
+}
+
+.import-status {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--surface);
+  font-size: 14.5px;
+  font-weight: 550;
+}
+
+.import-status.ok {
+  background: var(--accent-soft);
+}
+
+.import-status.warn {
+  background: var(--warn-bg);
+  color: var(--warn-text);
+}
+
+/* ---------- dialogs ---------- */
+
+dialog {
+  width: min(480px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+/* Keep scroll gestures in the dialog from moving the page behind it. */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 45%);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+dialog h1 {
+  margin: 0 0 12px;
+  font-size: 20px;
+}
+
+dialog h2 {
+  margin: 20px 0 6px;
+  font-size: 16px;
+}
+
+dialog p {
+  margin: 0 0 14px;
+}
+
+.dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.dialog-head h1 {
+  margin: 0;
+}
+
+.dialog-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.spacer {
+  flex: 1;
+}
+
+/* The add/edit form is taller than a phone screen: its buttons stay in reach while it scrolls. */
+.form-foot {
+  position: sticky;
+  bottom: -20px;
+  margin: 0 -20px -20px;
+  padding: 8px 20px 20px;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+}
+
+/* Space is always reserved, so showing the message can't shift the buttons under a finger. */
+.discard-note {
+  visibility: hidden;
+  margin: 0 0 4px;
+  color: var(--warn-text);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: right;
+}
+
+.discard-note.shown {
+  visibility: visible;
+}
+
+.settings-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0 14px;
+}
+
+/* ---------- toast ---------- */
+
+.toast {
+  position: fixed;
+  inset: auto 0 max(18px, env(safe-area-inset-bottom)) 0;
+  width: fit-content;
+  max-width: calc(100vw - 24px);
+  margin: 0 auto;
+  padding: 6px 6px 6px 16px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--text);
+  color: var(--bg);
+  font-size: 15px;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 28%);
+  align-items: center;
+  gap: 4px;
+  z-index: 50;
+}
+
+.toast:popover-open {
+  display: flex;
+}
+
+.toast.open {
+  display: flex;
+}
+
+/* Without the Popover API the element is an ordinary block, so it is hidden until opened by script. */
+@supports not selector(:popover-open) {
+  .toast:not(.open) {
+    display: none;
+  }
+}
+
+.toast span {
+  padding: 6px 8px 6px 0;
+}
+
+.toast button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.toast-action {
+  text-decoration: underline;
+}
+
+.toast-close {
+  font-size: 22px;
+  line-height: 1;
+}

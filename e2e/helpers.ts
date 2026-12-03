@@ -1,0 +1,113 @@
+import { expect, type Locator, type Page, type TestInfo } from '@playwright/test';
+import jsQR from 'jsqr';
+import { PNG } from 'pngjs';
+import QRCode from 'qrcode';
+
+// Made-up pass numbers, in the 22-digit form WSF uses.
+export const CAR = '1234567890123456789012';
+export const WALK = '9876543210987654321098';
+
+/** Open the app with empty storage. */
+export async function freshApp(page: Page): Promise<void> {
+  await page.goto('./');
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await expect(page.locator('#app-version')).toHaveText(/^v\d+\.\d+\.\d+$/);
+}
+
+/** Fail the test on uncaught page errors and console errors. */
+export function failOnPageErrors(page: Page): () => void {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text());
+  });
+  return () => expect(errors, 'page errors').toEqual([]);
+}
+
+export interface NewPass {
+  number: string;
+  kind?: 'vehicle' | 'passenger';
+  name?: string;
+  total?: number;
+  remaining?: number;
+  expires?: string;
+}
+
+/** Add a pass through the form. Ends on the new pass's own view. */
+export async function addPass(page: Page, p: NewPass): Promise<void> {
+  if (!(await page.locator('#add-open').isVisible())) await page.click('#back');
+  await page.click('#add-open');
+  await page.fill('#f-number', p.number);
+  if (p.kind) await page.check(`input[name="kind"][value="${p.kind}"]`);
+  if (p.name !== undefined) await page.fill('#f-name', p.name);
+  if (p.total !== undefined) await page.fill('#f-total', String(p.total));
+  if (p.remaining !== undefined) await page.fill('#f-remaining', String(p.remaining));
+  if (p.expires !== undefined) await page.fill('#f-expires', p.expires);
+  await page.click('#pass-save');
+  await expect(page.locator('#pass-dialog')).toBeHidden();
+  await expect(page.locator('#view-pass')).toBeVisible();
+}
+
+/** Read a QR code out of a PNG, as the terminal's scanner would. */
+export function decodePng(png: Buffer): string | null {
+  const { width, height, data } = PNG.sync.read(png);
+  return jsQR(new Uint8ClampedArray(data), width, height)?.data ?? null;
+}
+
+/** What a scanner reads from the code currently on screen. */
+export async function scanShownCode(page: Page): Promise<string | null> {
+  return decodePng(await page.locator('#qr').screenshot());
+}
+
+/** A YYYY-MM-DD date `days` from today, in the browser's time zone. */
+export function dayFromNow(page: Page, days: number): Promise<string> {
+  return page.evaluate((n) => {
+    const d = new Date();
+    d.setDate(d.getDate() + n);
+    const p = (x: number) => String(x).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  }, days);
+}
+
+export interface FakePass {
+  number: string;
+  title: string;
+  expires: string;
+  order?: string;
+  /** Leave the QR code out, as in a cropped screenshot. */
+  noQr?: boolean;
+}
+
+/**
+ * A picture laid out like a wallet app's view of a WSF pass: issuer, product name, QR code, the
+ * number under it, and the expiration date. Rendered here, so no real pass is stored in the repo.
+ */
+export async function passScreenshot(page: Page, testInfo: TestInfo, name: string, pass: FakePass): Promise<string> {
+  const qr = pass.noQr ? '' : await QRCode.toDataURL(pass.number, { width: 330, margin: 2 });
+  const shot = await page.context().newPage();
+  await shot.setViewportSize({ width: 540, height: 1100 });
+  await shot.setContent(`<!doctype html><body style="margin:0;padding:60px 24px;font-family:Arial,sans-serif;background:#f3f3f3;color:#111;text-align:center">
+    <p style="font-size:20px;margin:60px 0 12px">Washington State Ferries</p>
+    <h1 style="font-size:44px;line-height:1.15;margin:0 0 16px">${pass.title}</h1>
+    <p style="font-size:20px;margin:0 0 24px">Description</p>
+    ${qr ? `<img src="${qr}" width="330" height="330" style="border-radius:12px">` : '<div style="height:120px"></div>'}
+    <p style="font-size:19px;font-weight:bold;margin:14px 0 40px">${pass.number}</p>
+    <div style="display:flex;justify-content:space-between;text-align:left;font-size:18px">
+      <div>PLU<br><b>502895271AWOPK</b></div>
+      <div style="text-align:right">Expiration Date<br><b>${pass.expires}</b></div>
+    </div>
+    <div style="text-align:left;font-size:18px;margin-top:24px">Order Number<br><b>${pass.order ?? '20261023-12345678'}</b></div>
+  </body>`);
+  const path = testInfo.outputPath(name);
+  await shot.screenshot({ path });
+  await shot.close();
+  return path;
+}
+
+/** Passes currently stored, as the app reads them. */
+export function storedPasses(page: Page): Promise<Record<string, unknown>[]> {
+  return page.evaluate(() => JSON.parse(localStorage.getItem('wsf.passes.v1') ?? '[]'));
+}
+
+export const remaining = (page: Page): Locator => page.locator('#remaining');

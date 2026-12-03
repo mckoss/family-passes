@@ -1,0 +1,219 @@
+import { expect, test } from '@playwright/test';
+import { addPass, CAR, dayFromNow, failOnPageErrors, freshApp, remaining, scanShownCode, storedPasses, WALK } from './helpers';
+
+test.beforeEach(async ({ page }) => {
+  await freshApp(page);
+});
+
+test('a new vehicle pass shows a code that scans as its number, with 20 rides', async ({ page }) => {
+  const check = failOnPageErrors(page);
+  await expect(page.locator('#empty')).toBeVisible();
+  // Pasted numbers often carry spaces.
+  await addPass(page, { number: '1234 5678 9012 3456 7890 12', name: 'Car' });
+
+  expect(await scanShownCode(page)).toBe(CAR);
+  await expect(page.locator('#number')).toHaveText('1234 5678 9012 3456 7890 12');
+  await expect(page.locator('#pass-name')).toHaveText('Car');
+  await expect(remaining(page)).toHaveText('20 rides');
+  await expect(page.locator('#stepper')).toBeHidden();
+  await expect(page.locator('#use')).toHaveText('Use 1 ride');
+  check();
+});
+
+test('using a ride counts down, can be undone, and survives a reload', async ({ page }) => {
+  await addPass(page, { number: CAR });
+  await page.click('#use');
+  await expect(remaining(page)).toHaveText('19 rides');
+  await expect(page.locator('#toast')).toContainText('Used 1 ride. 19 left.');
+  await expect(page.locator('#log li')).toHaveCount(1);
+
+  await page.click('#toast-action'); // Undo
+  await expect(remaining(page)).toHaveText('20 rides');
+  await expect(page.locator('#log li')).toHaveCount(0);
+
+  await page.click('#use');
+  await page.click('#use');
+  await page.reload();
+  await expect(remaining(page)).toHaveText('18 rides');
+  await expect(page.locator('#log li')).toHaveCount(2);
+  expect(await scanShownCode(page)).toBe(CAR);
+
+  await page.click('#undo');
+  await expect(remaining(page)).toHaveText('19 rides');
+});
+
+test('a passenger pass starts with 10 rides and uses one per rider', async ({ page }) => {
+  await addPass(page, { number: WALK, kind: 'passenger', name: 'Walk-ons' });
+  await expect(remaining(page)).toHaveText('10 rides');
+  await expect(page.locator('#stepper')).toBeVisible();
+
+  await page.click('#count-up');
+  await page.click('#count-up');
+  await expect(page.locator('#use')).toHaveText('Use 3 rides');
+  await page.click('#use');
+  await expect(remaining(page)).toHaveText('7 rides');
+  await expect(page.locator('#log li').first()).toContainText('Used 3 rides');
+  // The rider count goes back to one for the next sailing.
+  await expect(page.locator('#use')).toHaveText('Use 1 ride');
+});
+
+test('riders can’t exceed the rides left, and an empty pass can’t be used', async ({ page }) => {
+  await addPass(page, { number: WALK, kind: 'passenger', remaining: 2 });
+  await page.click('#count-up');
+  await expect(page.locator('#count-up')).toBeDisabled();
+  await page.click('#use');
+  await expect(remaining(page)).toHaveText('0 rides');
+  await expect(page.locator('#use')).toBeDisabled();
+  await expect(page.locator('#notice')).toContainText('No rides left');
+});
+
+test('the type sets the default rides until they are changed by hand', async ({ page }) => {
+  await page.click('#add-open');
+  await expect(page.locator('#f-total')).toHaveValue('20');
+  await page.check('input[name="kind"][value="passenger"]');
+  await expect(page.locator('#f-total')).toHaveValue('10');
+  await expect(page.locator('#f-remaining')).toHaveValue('10');
+  await page.fill('#f-total', '6');
+  await expect(page.locator('#f-remaining')).toHaveValue('6');
+  await page.check('input[name="kind"][value="vehicle"]');
+  await expect(page.locator('#f-total')).toHaveValue('6');
+});
+
+test('with a vehicle pass saved, the next pass defaults to passenger', async ({ page }) => {
+  await addPass(page, { number: CAR });
+  await page.click('#back');
+  await page.click('#add-open');
+  await expect(page.locator('input[name="kind"][value="passenger"]')).toBeChecked();
+  await expect(page.locator('#f-total')).toHaveValue('10');
+});
+
+test('two passes are listed, and can be switched between while presenting', async ({ page }) => {
+  await addPass(page, { number: WALK, kind: 'passenger', name: 'Walk-ons' });
+  await addPass(page, { number: CAR, kind: 'vehicle', name: 'Car' });
+  await page.click('#back');
+
+  // Vehicle first, whatever order they were added in.
+  await expect(page.locator('.pass-card-name')).toHaveText(['Car', 'Walk-ons']);
+  await expect(page.locator('.pass-card-count strong')).toHaveText(['20', '10']);
+
+  await page.locator('.pass-card', { hasText: 'Car' }).click();
+  expect(await scanShownCode(page)).toBe(CAR);
+  await page.click('#use');
+
+  await page.locator('#pass-switch a', { hasText: 'Walk-ons' }).click();
+  await expect(page.locator('#pass-name')).toHaveText('Walk-ons');
+  expect(await scanShownCode(page)).toBe(WALK);
+  await expect(remaining(page)).toHaveText('10 rides');
+  await expect(page.locator('#pass-switch a', { hasText: 'Car' }).locator('.switch-count')).toHaveText('19');
+
+  // The phone's back button returns to the previous pass, then to the list.
+  await page.goBack();
+  await expect(page.locator('#pass-name')).toHaveText('Car');
+});
+
+test('the same pass can’t be saved twice', async ({ page }) => {
+  await addPass(page, { number: CAR, name: 'Car' });
+  await page.click('#back');
+  await page.click('#add-open');
+  await page.fill('#f-number', CAR);
+  await page.click('#pass-save');
+  await expect(page.locator('#pass-dialog')).toBeVisible();
+  expect(await page.locator('#f-number').evaluate((el: HTMLInputElement) => el.validationMessage)).toContain('already saved as “Car”');
+  expect(await storedPasses(page)).toHaveLength(1);
+});
+
+test('a pass needs a number', async ({ page }) => {
+  await page.click('#add-open');
+  await page.click('#pass-save');
+  await expect(page.locator('#pass-dialog')).toBeVisible();
+  expect(await storedPasses(page)).toHaveLength(0);
+});
+
+test('the count can be corrected to match WSF, and the correction undone', async ({ page }) => {
+  await addPass(page, { number: CAR });
+  await page.click('#fix-count');
+  await expect(page.locator('#count-input')).toHaveValue('20');
+  await page.fill('#count-input', '13');
+  await page.keyboard.press('Enter');
+  await expect(remaining(page)).toHaveText('13 rides');
+  await expect(page.locator('#log li').first()).toContainText('Count corrected from 20 to 13');
+
+  await page.click('#fix-count');
+  await page.fill('#count-input', '2');
+  await page.click('#count-cancel');
+  await expect(remaining(page)).toHaveText('13 rides');
+
+  await page.click('#undo');
+  await expect(remaining(page)).toHaveText('20 rides');
+});
+
+test('a pass can be edited', async ({ page }) => {
+  await addPass(page, { number: CAR, name: 'Car' });
+  await page.click('#edit');
+  await expect(page.locator('#pass-dialog-title')).toHaveText('Edit pass');
+  await expect(page.locator('#import')).toBeHidden();
+  await page.fill('#f-name', 'Truck');
+  await page.fill('#f-remaining', '5');
+  await page.click('#pass-save');
+  await expect(page.locator('#pass-name')).toHaveText('Truck');
+  await expect(remaining(page)).toHaveText('5 rides');
+  await expect(page.locator('#log li')).toHaveCount(1);
+  expect(await scanShownCode(page)).toBe(CAR);
+});
+
+test('closing a changed form asks before discarding', async ({ page }) => {
+  await page.click('#add-open');
+  await page.click('#pass-cancel'); // nothing typed: closes straight away
+  await expect(page.locator('#pass-dialog')).toBeHidden();
+
+  await page.click('#add-open');
+  await page.fill('#f-number', CAR);
+  await page.click('#pass-cancel');
+  await expect(page.locator('#pass-dialog')).toBeVisible();
+  await expect(page.locator('#discard-note')).toBeVisible();
+  // Cancel again doesn't discard; only Discard does.
+  await page.click('#pass-cancel');
+  await expect(page.locator('#pass-dialog')).toBeVisible();
+  await page.click('#pass-discard');
+  await expect(page.locator('#pass-dialog')).toBeHidden();
+  expect(await storedPasses(page)).toHaveLength(0);
+});
+
+test('deleting a pass asks first', async ({ page }) => {
+  await addPass(page, { number: CAR, name: 'Car' });
+  await page.click('#edit');
+  await page.click('#pass-delete');
+  await expect(page.locator('#delete-dialog')).toContainText('“Car”');
+  await page.click('#delete-dialog button[value="cancel"]');
+  await expect(page.locator('#pass-dialog')).toBeVisible();
+  expect(await storedPasses(page)).toHaveLength(1);
+
+  await page.click('#pass-delete');
+  await page.click('#delete-dialog button[value="delete"]');
+  await expect(page.locator('#view-home')).toBeVisible();
+  await expect(page.locator('#empty')).toBeVisible();
+  expect(await storedPasses(page)).toHaveLength(0);
+});
+
+test('expiring and expired passes are flagged', async ({ page }) => {
+  await addPass(page, { number: CAR, name: 'Car', expires: await dayFromNow(page, 5) });
+  await expect(page.locator('#notice')).toContainText('Expires in 5 days');
+  await addPass(page, { number: WALK, kind: 'passenger', name: 'Old', expires: await dayFromNow(page, -2) });
+  await expect(page.locator('#notice')).toContainText('expired');
+  await expect(page.locator('#use')).toBeEnabled(); // the date may be wrong; the terminal decides
+
+  await page.click('#back');
+  await expect(page.locator('.pass-card', { hasText: 'Car' }).locator('.chip')).toHaveText('Expires in 5 days');
+  await expect(page.locator('.pass-card', { hasText: 'Old' }).locator('.chip')).toHaveText('Expired');
+});
+
+test('the code is black on white and large, in dark mode too', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await addPass(page, { number: CAR });
+  expect(await scanShownCode(page)).toBe(CAR);
+  const box = (await page.locator('#qr').boundingBox())!;
+  const viewport = page.viewportSize()!;
+  expect(box.width).toBeGreaterThan(viewport.width * 0.8);
+  expect(box.y + box.height).toBeLessThan(viewport.height); // whole code on screen without scrolling
+  expect(await page.locator('.qr-card').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(255, 255, 255)');
+});
