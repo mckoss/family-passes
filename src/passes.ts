@@ -1,5 +1,9 @@
 // The pass model and the rules for counting rides. Pure functions: nothing here touches storage
 // or the DOM, and "now" is always passed in.
+//
+// A pass's ride count is not stored. It is worked out from the pass's events (rides used, counts
+// corrected), so that two phones which each recorded rides on the same pass can merge their
+// histories and arrive at the same count.
 
 export type PassKind = 'vehicle' | 'passenger';
 
@@ -8,11 +12,17 @@ export const DEFAULT_RIDES: Record<PassKind, number> = { vehicle: 20, passenger:
 
 export const KIND_LABEL: Record<PassKind, string> = { vehicle: 'Vehicle', passenger: 'Passenger' };
 
-export type LogEntry =
-  /** Rides used at the terminal. */
-  | { at: string; type: 'use'; count: number }
-  /** The count was corrected by hand, for example after checking the WSF site. */
-  | { at: string; type: 'set'; from: number; to: number };
+export interface RideEvent {
+  /** When, in ms since the epoch, on a whole second. With `by`, this identifies the event. */
+  at: number;
+  /** Who recorded it (the name set on that phone). Empty for a summary of untransferred history. */
+  by: string;
+  /** 'use': `n` rides were used. 'set': the count was set to `n` rides left. */
+  type: 'use' | 'set';
+  n: number;
+  /** Taken back with Undo. Kept, so the undo reaches other phones too. */
+  undone?: true;
+}
 
 export interface Pass {
   id: string;
@@ -22,17 +32,19 @@ export interface Pass {
   number: string;
   /** Rides the pass was sold with. */
   total: number;
-  remaining: number;
   /** Last valid day, as YYYY-MM-DD, or null if unknown. */
   expires: string | null;
   /** WSF order number, if known. */
   order: string;
-  /** Oldest first. */
-  log: LogEntry[];
-  createdAt: string;
-  updatedAt: string;
+  /** In time order. */
+  events: RideEvent[];
+  /** When this phone first got the pass (ms). */
+  createdAt: number;
+  /** When the details above were last edited, on any phone (ms). */
+  editedAt: number;
 }
 
+/** What the add/edit form collects. `remaining` becomes a 'set' event when it differs. */
 export interface PassFields {
   kind: PassKind;
   name: string;
@@ -42,9 +54,6 @@ export interface PassFields {
   expires: string | null;
   order: string;
 }
-
-/** Entries kept per pass. A 20-ride pass needs far fewer; this only bounds runaway growth. */
-export const LOG_LIMIT = 200;
 
 /** A pass number as typed or pasted: all white space removed. Nothing else is changed. */
 export function normalizeNumber(s: string): string {
@@ -60,61 +69,162 @@ export function defaultName(kind: PassKind): string {
   return kind === 'vehicle' ? 'Vehicle pass' : 'Passenger pass';
 }
 
-function clampInt(n: number, lo: number, hi: number): number {
+export function clampCount(n: number, lo = 0, hi = 999): number {
   return Math.min(hi, Math.max(lo, Math.round(Number.isFinite(n) ? n : lo)));
 }
 
-function cleanFields(f: PassFields): PassFields {
-  const total = clampInt(f.total, 1, 999);
+// ---------- the ride count ----------
+
+export const eventKey = (e: Pick<RideEvent, 'at' | 'by'>): string => `${e.at}|${e.by}`;
+
+/**
+ * Time order. At the same moment, a summary of earlier history (no name) comes after the events it
+ * summarizes, and otherwise names decide, so every phone puts the same events in the same order.
+ */
+export function compareEvents(a: RideEvent, b: RideEvent): number {
+  return a.at - b.at || Number(!a.by) - Number(!b.by) || (a.by < b.by ? -1 : a.by > b.by ? 1 : 0);
+}
+
+function sortEvents(events: RideEvent[]): RideEvent[] {
+  return [...events].sort(compareEvents);
+}
+
+export interface Step {
+  event: RideEvent;
+  /** Rides left before and after this event. Equal for an undone event. */
+  before: number;
+  after: number;
+}
+
+/** The pass's events in time order, with the count before and after each. */
+export function history(p: Pick<Pass, 'total' | 'events'>): Step[] {
+  let left = p.total;
+  return sortEvents(p.events).map((event) => {
+    const before = left;
+    if (!event.undone) left = event.type === 'use' ? Math.max(0, left - event.n) : event.n;
+    return { event, before, after: left };
+  });
+}
+
+export function remainingOf(p: Pick<Pass, 'total' | 'events'>): number {
+  return history(p).at(-1)?.after ?? p.total;
+}
+
+function addEvent(p: Pass, type: RideEvent['type'], n: number, now: Date, by: string): Pass {
+  // Whole seconds keep sync codes short. Bump past any event already at this second, so two quick
+  // taps stay two events, in the order they were made.
+  let at = Math.floor(now.getTime() / 1000) * 1000;
+  while (p.events.some((e) => e.at === at)) at += 1000;
+  return { ...p, events: sortEvents([...p.events, { at, by, type, n }]) };
+}
+
+function cleanFields(f: PassFields): Omit<PassFields, 'remaining'> {
   return {
     kind: f.kind,
     name: f.name.trim() || defaultName(f.kind),
     number: normalizeNumber(f.number),
-    total,
-    remaining: clampInt(f.remaining, 0, 999),
+    total: clampCount(f.total, 1),
     expires: f.expires && isIsoDate(f.expires) ? f.expires : null,
     order: f.order.trim(),
   };
 }
 
-export function createPass(fields: PassFields, now: Date, id: string): Pass {
-  const at = now.toISOString();
-  return { id, ...cleanFields(fields), log: [], createdAt: at, updatedAt: at };
+export function createPass(fields: PassFields, now: Date, id: string, by: string): Pass {
+  const p: Pass = { id, ...cleanFields(fields), events: [], createdAt: now.getTime(), editedAt: now.getTime() };
+  const left = clampCount(fields.remaining);
+  return left === p.total ? p : addEvent(p, 'set', left, now, by);
 }
 
-/** Apply edited fields. A changed ride count is logged, so it can be seen and undone. */
-export function editPass(p: Pass, fields: PassFields, now: Date): Pass {
-  const f = cleanFields(fields);
-  const at = now.toISOString();
-  const log: LogEntry[] =
-    f.remaining === p.remaining ? p.log : [...p.log, { at, type: 'set', from: p.remaining, to: f.remaining }];
-  return { ...p, ...f, log: log.slice(-LOG_LIMIT), updatedAt: at };
+/** Apply edited fields. A changed ride count is recorded as a correction, so it can be seen and undone. */
+export function editPass(p: Pass, fields: PassFields, now: Date, by: string): Pass {
+  const next: Pass = { ...p, ...cleanFields(fields), editedAt: now.getTime() };
+  // Compared after the new total applies, so the pass always ends up with the count in the form.
+  const left = clampCount(fields.remaining);
+  return left === remainingOf(next) ? next : addEvent(next, 'set', left, now, by);
 }
 
-/** Use `count` rides. Never goes below zero; the logged count is what was actually deducted. */
-export function useRides(p: Pass, count: number, now: Date): Pass {
-  const used = clampInt(count, 0, p.remaining);
-  if (used === 0) return p;
-  const at = now.toISOString();
-  const log: LogEntry[] = [...p.log, { at, type: 'use', count: used }];
-  return { ...p, remaining: p.remaining - used, log: log.slice(-LOG_LIMIT), updatedAt: at };
+/** Use `count` rides. Never goes below zero; the recorded count is what was actually deducted. */
+export function useRides(p: Pass, count: number, now: Date, by: string): Pass {
+  const used = clampCount(count, 0, remainingOf(p));
+  return used === 0 ? p : addEvent(p, 'use', used, now, by);
 }
 
 /** Correct the count by hand. */
-export function setRemaining(p: Pass, remaining: number, now: Date): Pass {
-  const to = clampInt(remaining, 0, 999);
-  if (to === p.remaining) return p;
-  const at = now.toISOString();
-  const log: LogEntry[] = [...p.log, { at, type: 'set', from: p.remaining, to }];
-  return { ...p, remaining: to, log: log.slice(-LOG_LIMIT), updatedAt: at };
+export function setRemaining(p: Pass, remaining: number, now: Date, by: string): Pass {
+  const to = clampCount(remaining);
+  return to === remainingOf(p) ? p : addEvent(p, 'set', to, now, by);
 }
 
-/** Take back the most recent log entry, restoring the count it changed. Null if there is none. */
-export function undoLast(p: Pass, now: Date): Pass | null {
-  const last = p.log.at(-1);
-  if (!last) return null;
-  const remaining = last.type === 'use' ? p.remaining + last.count : last.from;
-  return { ...p, remaining, log: p.log.slice(0, -1), updatedAt: now.toISOString() };
+/** Take back the most recent event that hasn't been taken back already. Null if there is none. */
+export function undoLast(p: Pass): Pass | null {
+  const events = sortEvents(p.events);
+  const i = events.findLastIndex((e) => !e.undone);
+  if (i < 0) return null;
+  events[i] = { ...events[i], undone: true };
+  return { ...p, events };
+}
+
+export function canUndo(p: Pass): boolean {
+  return p.events.some((e) => !e.undone);
+}
+
+// ---------- merging two phones' copies ----------
+
+/**
+ * Merge another copy of the same pass into this one. Events are combined (an event undone on
+ * either side stays undone), and the details come from whichever copy was edited last.
+ */
+export function mergePass(local: Pass, incoming: Pass): { pass: Pass; changed: boolean } {
+  const byKey = new Map(local.events.map((e) => [eventKey(e), e]));
+  let changed = false;
+  for (const e of incoming.events) {
+    const mine = byKey.get(eventKey(e));
+    if (!mine) {
+      byKey.set(eventKey(e), e);
+      changed = true;
+    } else if (e.undone && !mine.undone) {
+      byKey.set(eventKey(e), { ...mine, undone: true });
+      changed = true;
+    }
+  }
+  let pass: Pass = changed ? { ...local, events: sortEvents([...byKey.values()]) } : local;
+  if (incoming.editedAt > local.editedAt) {
+    const { kind, name, total, expires, order, editedAt } = incoming;
+    pass = { ...pass, kind, name, total, expires, order, editedAt };
+    changed = true;
+  }
+  return { pass, changed };
+}
+
+export interface MergeResult {
+  passes: Pass[];
+  /** Names of passes that were new to this phone, and of those that gained something. */
+  added: string[];
+  updated: string[];
+  unchanged: number;
+}
+
+/** Merge passes from a backup or another phone. A pass is the same pass if its number matches. */
+export function mergePasses(current: Pass[], incoming: Pass[]): MergeResult {
+  const passes = [...current];
+  const ids = new Set(current.map((p) => p.id));
+  const result: MergeResult = { passes, added: [], updated: [], unchanged: 0 };
+  for (const inc of incoming) {
+    const i = passes.findIndex((p) => p.number === inc.number);
+    if (i < 0) {
+      let id = inc.id;
+      while (ids.has(id)) id += 'x';
+      ids.add(id);
+      passes.push({ ...inc, id });
+      result.added.push(inc.name);
+    } else {
+      const { pass, changed } = mergePass(passes[i], inc);
+      passes[i] = pass;
+      if (changed) result.updated.push(pass.name);
+      else result.unchanged++;
+    }
+  }
+  return result;
 }
 
 // ---------- dates ----------
@@ -167,6 +277,6 @@ export function rides(n: number): string {
 /** Passes in the order they are listed: vehicle passes first, then by when they were added. */
 export function sortPasses(passes: Pass[]): Pass[] {
   return [...passes].sort(
-    (a, b) => Number(b.kind === 'vehicle') - Number(a.kind === 'vehicle') || a.createdAt.localeCompare(b.createdAt),
+    (a, b) => Number(b.kind === 'vehicle') - Number(a.kind === 'vehicle') || a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1),
   );
 }

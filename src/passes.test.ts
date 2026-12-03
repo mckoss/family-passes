@@ -1,14 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import {
+  canUndo,
   createPass,
   editPass,
   expiry,
   expiryText,
   formatNumber,
+  history,
   isIsoDate,
   localDay,
-  LOG_LIMIT,
+  mergePass,
+  mergePasses,
   normalizeNumber,
+  remainingOf,
   rides,
   setRemaining,
   sortPasses,
@@ -19,7 +23,7 @@ import {
 } from './passes';
 
 const T0 = new Date('2026-12-03T18:00:00Z');
-const T1 = new Date('2026-12-04T15:30:00Z');
+const at = (minutes: number) => new Date(T0.getTime() + minutes * 60_000);
 
 const fields = (over: Partial<PassFields> = {}): PassFields => ({
   kind: 'vehicle',
@@ -32,7 +36,7 @@ const fields = (over: Partial<PassFields> = {}): PassFields => ({
   ...over,
 });
 
-const make = (over: Partial<PassFields> = {}): Pass => createPass(fields(over), T0, 'id-1');
+const make = (over: Partial<PassFields> = {}): Pass => createPass(fields(over), T0, 'id-1', 'Mike');
 
 describe('pass numbers', () => {
   it('removes white space only', () => {
@@ -49,78 +53,148 @@ describe('pass numbers', () => {
 
 describe('createPass', () => {
   it('cleans the fields', () => {
-    const p = make({ name: '  ', number: ' 12 34 ', total: 0, remaining: -3, expires: '2027-02-30', order: ' X1 ' });
-    expect(p).toMatchObject({ name: 'Vehicle pass', number: '1234', total: 1, remaining: 0, expires: null, order: 'X1' });
-    expect(p.log).toEqual([]);
-    expect(p.createdAt).toBe(T0.toISOString());
+    const p = make({ name: '  ', number: ' 12 34 ', total: 0, expires: '2027-02-30', order: ' X1 ', remaining: 1 });
+    expect(p).toMatchObject({ name: 'Vehicle pass', number: '1234', total: 1, expires: null, order: 'X1', events: [] });
+    expect(p.createdAt).toBe(T0.getTime());
   });
 
   it('names an unnamed passenger pass', () => {
     expect(make({ kind: 'passenger', name: '' }).name).toBe('Passenger pass');
   });
+
+  it('records a partly used pass as a starting count, with who entered it', () => {
+    const p = make({ remaining: 14 });
+    expect(remainingOf(p)).toBe(14);
+    expect(p.events).toEqual([{ at: T0.getTime(), by: 'Mike', type: 'set', n: 14 }]);
+  });
 });
 
 describe('counting rides', () => {
-  it('uses rides and logs them', () => {
-    const p = useRides(make(), 1, T1);
-    expect(p.remaining).toBe(19);
-    expect(p.log).toEqual([{ at: T1.toISOString(), type: 'use', count: 1 }]);
-    expect(p.updatedAt).toBe(T1.toISOString());
+  it('uses rides and records who and when', () => {
+    const p = useRides(make(), 1, at(5), 'Debbie');
+    expect(remainingOf(p)).toBe(19);
+    expect(p.events).toEqual([{ at: at(5).getTime(), by: 'Debbie', type: 'use', n: 1 }]);
   });
 
-  it('never goes below zero, and logs what was actually deducted', () => {
-    const p = useRides(make({ kind: 'passenger', total: 10, remaining: 2 }), 5, T1);
-    expect(p.remaining).toBe(0);
-    expect(p.log.at(-1)).toMatchObject({ type: 'use', count: 2 });
+  it('records on whole seconds, and keeps two quick taps apart', () => {
+    const tap = new Date(T0.getTime() + 250);
+    const p = useRides(useRides(make(), 1, tap, 'Mike'), 1, tap, 'Mike');
+    expect(p.events.map((e) => e.at)).toEqual([T0.getTime(), T0.getTime() + 1000]);
+    expect(remainingOf(p)).toBe(18);
+  });
+
+  it('never goes below zero, and records what was actually deducted', () => {
+    const p = useRides(make({ kind: 'passenger', total: 10, remaining: 2 }), 5, at(5), 'Mike');
+    expect(remainingOf(p)).toBe(0);
+    expect(p.events.at(-1)).toMatchObject({ type: 'use', n: 2 });
   });
 
   it('does nothing when there are no rides left', () => {
     const empty = make({ remaining: 0 });
-    expect(useRides(empty, 1, T1)).toBe(empty);
+    expect(useRides(empty, 1, at(5), 'Mike')).toBe(empty);
   });
 
-  it('undoes a use', () => {
-    const start = make();
-    const back = undoLast(useRides(start, 3, T1), T1)!;
-    expect(back.remaining).toBe(20);
-    expect(back.log).toEqual([]);
+  it('undoes the latest event, keeping it in the history', () => {
+    const used = useRides(useRides(make(), 3, at(5), 'Mike'), 1, at(6), 'Debbie');
+    const back = undoLast(used)!;
+    expect(remainingOf(back)).toBe(17);
+    expect(back.events.map((e) => !!e.undone)).toEqual([false, true]);
+    const again = undoLast(back)!;
+    expect(remainingOf(again)).toBe(20);
+    expect(canUndo(again)).toBe(false);
+    expect(undoLast(again)).toBeNull();
   });
 
   it('corrects the count, and undoes the correction', () => {
-    const p = setRemaining(useRides(make(), 1, T1), 14, T1);
-    expect(p.remaining).toBe(14);
-    expect(p.log.at(-1)).toEqual({ at: T1.toISOString(), type: 'set', from: 19, to: 14 });
-    expect(undoLast(p, T1)!.remaining).toBe(19);
+    const p = setRemaining(useRides(make(), 1, at(5), 'Mike'), 14, at(6), 'Mike');
+    expect(remainingOf(p)).toBe(14);
+    expect(history(p).at(-1)).toMatchObject({ before: 19, after: 14, event: { type: 'set', n: 14, by: 'Mike' } });
+    expect(remainingOf(undoLast(p)!)).toBe(19);
   });
 
   it('ignores a correction to the same count', () => {
     const p = make();
-    expect(setRemaining(p, 20, T1)).toBe(p);
+    expect(setRemaining(p, 20, at(5), 'Mike')).toBe(p);
   });
 
   it('has nothing to undo on a new pass', () => {
-    expect(undoLast(make(), T1)).toBeNull();
-  });
-
-  it('bounds the log', () => {
-    let p = make({ total: 999, remaining: 999 });
-    for (let i = 0; i < LOG_LIMIT + 20; i++) p = useRides(p, 1, T1);
-    expect(p.log).toHaveLength(LOG_LIMIT);
-    expect(p.remaining).toBe(999 - LOG_LIMIT - 20);
+    expect(undoLast(make())).toBeNull();
   });
 });
 
 describe('editPass', () => {
-  it('logs a changed count but not other edits', () => {
+  it('records a changed count but not other edits', () => {
     const p = make();
-    const renamed = editPass(p, fields({ name: 'Truck' }), T1);
-    expect(renamed.name).toBe('Truck');
-    expect(renamed.log).toEqual([]);
-    expect(renamed.id).toBe(p.id);
-    expect(renamed.createdAt).toBe(p.createdAt);
+    const renamed = editPass(p, fields({ name: 'Truck' }), at(5), 'Mike');
+    expect(renamed).toMatchObject({ name: 'Truck', events: [], id: p.id, createdAt: p.createdAt, editedAt: at(5).getTime() });
 
-    const recounted = editPass(p, fields({ remaining: 12 }), T1);
-    expect(recounted.log).toEqual([{ at: T1.toISOString(), type: 'set', from: 20, to: 12 }]);
+    const recounted = editPass(p, fields({ remaining: 12 }), at(5), 'Debbie');
+    expect(recounted.events).toEqual([{ at: at(5).getTime(), by: 'Debbie', type: 'set', n: 12 }]);
+  });
+
+  it('ends with the count in the form when the total changes too', () => {
+    const p = editPass(make(), fields({ total: 10, remaining: 10 }), at(5), 'Mike');
+    expect(remainingOf(p)).toBe(10);
+    expect(p.events).toEqual([]);
+    const q = editPass(make(), fields({ total: 10, remaining: 20 }), at(5), 'Mike');
+    expect(remainingOf(q)).toBe(20);
+  });
+});
+
+describe('merging two phones', () => {
+  // Mike adds the pass and gives it to Debbie; then each records rides without the other knowing.
+  const shared = useRides(make(), 1, at(1), 'Mike');
+  const mikes = useRides(shared, 1, at(10), 'Mike');
+  const debbies: Pass = { ...useRides(useRides(shared, 1, at(8), 'Debbie'), 1, at(20), 'Debbie'), id: 'debbie-id' };
+
+  it('combines both histories into the same count on both phones', () => {
+    const onMikes = mergePass(mikes, debbies);
+    const onDebbies = mergePass(debbies, mikes);
+    expect(onMikes.changed).toBe(true);
+    expect(remainingOf(onMikes.pass)).toBe(16);
+    expect(remainingOf(onDebbies.pass)).toBe(16);
+    expect(onMikes.pass.events).toEqual(onDebbies.pass.events);
+    expect(onMikes.pass.events.map((e) => e.by)).toEqual(['Mike', 'Debbie', 'Mike', 'Debbie']);
+    expect(onMikes.pass.id).toBe('id-1'); // each phone keeps its own id
+    expect(onDebbies.pass.id).toBe('debbie-id');
+  });
+
+  it('is unchanged by merging the same copy again', () => {
+    const once = mergePass(mikes, debbies).pass;
+    const twice = mergePass(once, debbies);
+    expect(twice.changed).toBe(false);
+    expect(twice.pass).toBe(once);
+  });
+
+  it('carries an undo to the other phone', () => {
+    const undone = undoLast(debbies)!; // Debbie takes back her latest ride
+    const merged = mergePass(mergePass(mikes, debbies).pass, undone);
+    expect(merged.changed).toBe(true);
+    expect(remainingOf(merged.pass)).toBe(17);
+    // An undo is never reversed by an older copy.
+    expect(remainingOf(mergePass(merged.pass, debbies).pass)).toBe(17);
+  });
+
+  it('applies a correction in time order, over rides recorded before it', () => {
+    const corrected = setRemaining(mikes, 15, at(15), 'Mike'); // Mike checks WSF: 15 left
+    const merged = mergePass(corrected, debbies).pass;
+    // Debbie's ride at minute 8 came before the correction; her ride at minute 20 came after.
+    expect(remainingOf(merged)).toBe(14);
+  });
+
+  it('takes details from whichever copy was edited last', () => {
+    const renamed = editPass(debbies, fields({ name: 'Subaru', expires: '2027-03-01' }), at(30), 'Debbie');
+    const merged = mergePass(mikes, renamed).pass;
+    expect(merged).toMatchObject({ name: 'Subaru', expires: '2027-03-01', editedAt: at(30).getTime() });
+    expect(mergePass(renamed, mikes).pass.name).toBe('Subaru');
+  });
+
+  it('merges lists by pass number, reporting what changed', () => {
+    const walk = createPass(fields({ kind: 'passenger', name: 'Walk-on', number: '9999', total: 10, remaining: 10 }), T0, 'id-1', 'Debbie');
+    const r = mergePasses([mikes], [debbies, walk]);
+    expect(r).toMatchObject({ added: ['Walk-on'], updated: ['Car'], unchanged: 0 });
+    expect(new Set(r.passes.map((p) => p.id)).size).toBe(2); // the clashing id was replaced
+    expect(mergePasses(r.passes, [debbies, walk])).toMatchObject({ added: [], updated: [], unchanged: 2 });
   });
 });
 
@@ -164,9 +238,9 @@ describe('listing', () => {
   });
 
   it('puts vehicle passes first, then oldest first', () => {
-    const a = createPass(fields({ kind: 'passenger', number: '1' }), T0, 'a');
-    const b = createPass(fields({ kind: 'vehicle', number: '2' }), T1, 'b');
-    const c = createPass(fields({ kind: 'passenger', number: '3' }), T1, 'c');
+    const a = createPass(fields({ kind: 'passenger', number: '1' }), T0, 'a', 'Mike');
+    const b = createPass(fields({ kind: 'vehicle', number: '2' }), at(5), 'b', 'Mike');
+    const c = createPass(fields({ kind: 'passenger', number: '3' }), at(5), 'c', 'Mike');
     expect(sortPasses([c, a, b]).map((p) => p.id)).toEqual(['b', 'a', 'c']);
   });
 });

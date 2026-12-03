@@ -3,6 +3,7 @@ import './style.css';
 import { readText } from './ocr';
 import { parsePassText, type ParsedPass } from './parsepass';
 import {
+  canUndo,
   createPass,
   DEFAULT_RIDES,
   defaultName,
@@ -10,32 +11,37 @@ import {
   expiry,
   expiryText,
   formatNumber,
+  history as rideHistory,
   KIND_LABEL,
   localDay,
+  mergePass,
+  mergePasses,
   normalizeNumber,
+  remainingOf,
   rides,
   setRemaining,
   sortPasses,
   undoLast,
   useRides,
-  type LogEntry,
   type Pass,
   type PassFields,
   type PassKind,
+  type Step,
 } from './passes';
 import { qrSvg } from './qr';
-import { decodeImage } from './scan';
+import { cameraErrorMessage, CameraScanner, decodeImage } from './scan';
 import {
   cleanUrl,
+  cleanUser,
   DEFAULT_WSF_URL,
   exportFile,
   loadPasses,
   loadSettings,
-  mergePasses,
   parseExport,
   savePasses,
   saveSettings,
 } from './store';
+import { decodeSync, encodeSync, extractPayload, SYNC_HASH, syncChunks, syncUrl, type SyncData } from './sync';
 
 // ---------- helpers ----------
 
@@ -81,12 +87,18 @@ function formatDate(iso: string): string {
   return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
-function formatWhen(iso: string): string {
-  return new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+function formatWhen(ms: number): string {
+  return new Date(ms).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
 function newId(): string {
   return crypto.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+/** “A”, “A” and “B”, or “A”, “B” and “C”. */
+function nameList(names: string[]): string {
+  const quoted = [...new Set(names)].map((n) => `“${n}”`);
+  return quoted.length <= 1 ? (quoted[0] ?? '') : `${quoted.slice(0, -1).join(', ')} and ${quoted.at(-1)}`;
 }
 
 async function copyText(text: string): Promise<boolean> {
@@ -218,7 +230,7 @@ function render(): void {
 function statusChip(p: Pass, today: string): HTMLElement | null {
   const e = expiry(p, today);
   if (e.state === 'expired') return h('span', { class: 'chip bad', text: 'Expired' });
-  if (p.remaining === 0) return h('span', { class: 'chip bad', text: 'No rides left' });
+  if (remainingOf(p) === 0) return h('span', { class: 'chip bad', text: 'No rides left' });
   if (e.state === 'soon') return h('span', { class: 'chip warn', text: expiryText(e.days!) });
   return null;
 }
@@ -237,6 +249,7 @@ function renderHome(): void {
   list.replaceChildren(
     ...passes.map((p) => {
       const chip = statusChip(p, today);
+      const left = remainingOf(p);
       return h(
         'li',
         {},
@@ -254,8 +267,8 @@ function renderHome(): void {
           h(
             'span',
             { class: 'pass-card-count' },
-            h('strong', { text: String(p.remaining) }),
-            h('span', { text: p.remaining === 1 ? 'ride left' : 'rides left' }),
+            h('strong', { text: String(left) }),
+            h('span', { text: left === 1 ? 'ride left' : 'rides left' }),
           ),
         ),
       );
@@ -267,12 +280,24 @@ function renderHome(): void {
 
 // ---------- pass view ----------
 
-function logText(e: LogEntry): string {
-  return e.type === 'use' ? `Used ${rides(e.count)}` : `Count corrected from ${e.from} to ${e.to}`;
+function stepItem({ event: e, before }: Step): HTMLElement {
+  let text: string;
+  if (e.type === 'use') text = `used ${rides(e.n)}`;
+  else if (!e.by) text = `Earlier history not transferred: ${rides(e.n)} left`;
+  else text = e.undone || before === e.n ? `set the count to ${e.n}` : `set the count to ${e.n} (was ${before})`;
+  if (e.undone) text += ' · undone';
+  const who = e.by || (e.type === 'use' ? 'Someone' : '');
+  return h(
+    'li',
+    { class: e.undone ? 'undone' : undefined },
+    h('span', {}, ...(who ? [h('span', { class: 'who', text: who }), ' '] : []), text),
+    h('time', { datetime: new Date(e.at).toISOString(), text: formatWhen(e.at) }),
+  );
 }
 
 function renderPass(p: Pass): void {
   const today = localDay(new Date());
+  const left = remainingOf(p);
 
   const nav = $('pass-switch');
   nav.hidden = passes.length < 2;
@@ -283,7 +308,7 @@ function renderPass(p: Pass): void {
         { href: passHref(x), 'aria-current': x.id === p.id ? 'page' : undefined },
         icon(x.kind),
         h('span', { class: 'switch-name', text: x.name }),
-        h('span', { class: 'switch-count', text: String(x.remaining) }),
+        h('span', { class: 'switch-count', text: String(remainingOf(x)) }),
       ),
     ),
   );
@@ -300,7 +325,7 @@ function renderPass(p: Pass): void {
   qr.setAttribute('aria-label', `QR code for pass ${p.number}`);
   $('number').textContent = formatNumber(p.number);
   $('pass-name').textContent = p.name;
-  $('remaining').textContent = rides(p.remaining);
+  $('remaining').textContent = rides(left);
   $('remaining-of').textContent = `left of ${p.total}`;
 
   const e = expiry(p, today);
@@ -312,40 +337,36 @@ function renderPass(p: Pass): void {
   const message =
     e.state === 'expired'
       ? 'This pass has expired. The terminal will probably reject it.'
-      : p.remaining === 0
+      : left === 0
         ? 'No rides left on this pass. Reload it or buy a new one at WSF.'
         : e.state === 'soon'
           ? `${expiryText(e.days!)}. Unused rides are lost after that.`
           : '';
   notice.hidden = !message;
   notice.textContent = message;
-  notice.className = `notice ${e.state === 'expired' || p.remaining === 0 ? 'bad' : 'warn'}`;
+  notice.className = `notice ${e.state === 'expired' || left === 0 ? 'bad' : 'warn'}`;
 
-  riders = Math.max(1, Math.min(riders, Math.max(1, p.remaining)));
+  riders = Math.max(1, Math.min(riders, Math.max(1, left)));
   $('stepper').hidden = p.kind !== 'passenger';
   $('count').textContent = String(riders);
   $<HTMLButtonElement>('count-down').disabled = riders <= 1;
-  $<HTMLButtonElement>('count-up').disabled = riders >= p.remaining;
+  $<HTMLButtonElement>('count-up').disabled = riders >= left;
   const use = $<HTMLButtonElement>('use');
   const n = p.kind === 'passenger' ? riders : 1;
   use.textContent = `Use ${rides(n)}`;
-  use.disabled = p.remaining === 0;
+  use.disabled = left === 0;
 
   const log = $('log');
-  log.replaceChildren(
-    ...[...p.log]
-      .reverse()
-      .map((entry) => h('li', {}, h('span', { text: logText(entry) }), h('time', { datetime: entry.at, text: formatWhen(entry.at) }))),
-  );
-  $('log-empty').hidden = p.log.length > 0;
-  log.hidden = p.log.length === 0;
-  $<HTMLButtonElement>('undo').disabled = p.log.length === 0;
+  log.replaceChildren(...rideHistory(p).reverse().map(stepItem));
+  $('log-empty').hidden = p.events.length > 0;
+  log.hidden = p.events.length === 0;
+  $<HTMLButtonElement>('undo').disabled = !canUndo(p);
 }
 
 function undo(): void {
   const p = currentPass();
-  const reverted = p && undoLast(p, new Date());
-  if (reverted && replacePass(reverted)) toast(`Undone. ${rides(reverted.remaining)} left.`);
+  const reverted = p && undoLast(p);
+  if (reverted && replacePass(reverted)) toast(`Undone. ${rides(remainingOf(reverted))} left.`);
 }
 
 function bindPassView(): void {
@@ -357,15 +378,17 @@ function bindPassView(): void {
     riders++;
     render();
   });
-  $('use').addEventListener('click', () => {
-    const p = currentPass();
-    if (!p) return;
-    const used = useRides(p, p.kind === 'passenger' ? riders : 1, new Date());
-    if (used === p) return;
-    const count = p.remaining - used.remaining;
-    riders = 1;
-    if (replacePass(used)) toast(`Used ${rides(count)}. ${used.remaining} left.`, { action: 'Undo', onAction: undo });
-  });
+  $('use').addEventListener('click', () =>
+    withUser(() => {
+      const p = currentPass();
+      if (!p) return;
+      const used = useRides(p, p.kind === 'passenger' ? riders : 1, new Date(), settings.user);
+      if (used === p) return;
+      const count = remainingOf(p) - remainingOf(used);
+      riders = 1;
+      if (replacePass(used)) toast(`Used ${rides(count)}. ${remainingOf(used)} left.`, { action: 'Undo', onAction: undo });
+    }),
+  );
   $('undo').addEventListener('click', undo);
 
   $('number').addEventListener('click', async () => {
@@ -387,7 +410,7 @@ function bindPassView(): void {
   $('fix-count').addEventListener('click', () => {
     const p = currentPass();
     if (!p) return;
-    input.value = String(p.remaining);
+    input.value = String(remainingOf(p));
     openModal(dialog);
     input.select();
   });
@@ -397,8 +420,10 @@ function bindPassView(): void {
     dialog.returnValue = '';
     const p = currentPass();
     if (value !== 'save' || !p || input.value === '') return;
-    const next = setRemaining(p, Number(input.value), new Date());
-    if (next !== p && replacePass(next)) toast(`Count set to ${rides(next.remaining)} left.`, { action: 'Undo', onAction: undo });
+    withUser(() => {
+      const next = setRemaining(p, Number(input.value), new Date(), settings.user);
+      if (next !== p && replacePass(next)) toast(`Count set to ${rides(remainingOf(next))} left.`, { action: 'Undo', onAction: undo });
+    });
   });
 
   $('edit').addEventListener('click', () => {
@@ -493,7 +518,7 @@ function openPassDialog(p: Pass | null): void {
     setKind(p.kind);
     fName.value = p.name;
     fTotal.value = String(p.total);
-    fRemaining.value = String(p.remaining);
+    fRemaining.value = String(remainingOf(p));
     fExpires.value = p.expires ?? '';
     fOrder.value = p.order;
   } else {
@@ -534,6 +559,13 @@ async function importImage(file: Blob): Promise<void> {
   setImportStatus('Reading the image…', 'busy');
   const [qr, text] = await Promise.allSettled([decodeImage(file), readText(file)]);
   if (run !== importRun || !passDialog.open) return; // superseded, or the dialog was closed meanwhile
+  const payload = qr.status === 'fulfilled' && qr.value ? extractPayload(qr.value) : null;
+  if (payload) {
+    // A picture of another phone's sync code, not of a pass.
+    passDialog.close();
+    receive(payload);
+    return;
+  }
   const parsed = text.status === 'fulfilled' ? parsePassText(text.value) : {};
   const number = (qr.status === 'fulfilled' ? qr.value : null) ?? parsed.number ?? null;
   const fromQr = qr.status === 'fulfilled' && !!qr.value;
@@ -602,6 +634,10 @@ function bindPassDialog(): void {
       fNumber.reportValidity();
       return;
     }
+    if (!settings.user) {
+      askName(() => $<HTMLFormElement>('pass-form').requestSubmit());
+      return;
+    }
     const kind = getKind();
     const fields: PassFields = {
       kind,
@@ -614,12 +650,12 @@ function bindPassDialog(): void {
     };
     const now = new Date();
     if (editing) {
-      const next = editPass(editing, fields, now);
+      const next = editPass(editing, fields, now, settings.user);
       if (!replacePass(next)) return;
       passDialog.close();
       toast('Changes saved.');
     } else {
-      const p = createPass(fields, now, newId());
+      const p = createPass(fields, now, newId(), settings.user);
       if (!commit([...passes, p])) return;
       passDialog.close();
       go(passHref(p));
@@ -675,10 +711,20 @@ function download(blob: Blob, filename: string): void {
 function bindSettings(): void {
   const dialog = $<HTMLDialogElement>('settings-dialog');
   const url = $<HTMLInputElement>('wsf-url');
+  const user = $<HTMLInputElement>('user-name');
   $('settings-open').addEventListener('click', () => {
     url.value = settings.wsfUrl;
+    user.value = settings.user;
     openModal(dialog);
   });
+  const saveUser = () => {
+    const name = cleanUser(user.value) || settings.user; // a name can be changed, not removed
+    user.value = name;
+    if (name === settings.user) return;
+    settings = { ...settings, user: name };
+    saveSettings(settings);
+  };
+  user.addEventListener('change', saveUser);
   const saveUrl = () => {
     const wsfUrl = cleanUrl(url.value);
     url.value = wsfUrl;
@@ -693,12 +739,13 @@ function bindSettings(): void {
   });
   dialog.addEventListener('close', () => {
     saveUrl();
+    saveUser();
     render();
   });
 
   $('export').addEventListener('click', () => {
     const now = new Date();
-    const json = JSON.stringify(exportFile(passes, settings, now), null, 2);
+    const json = JSON.stringify(exportFile(passes, now), null, 2);
     download(new Blob([json], { type: 'application/json' }), `ferry-passes-${localDay(now)}.json`);
   });
 
@@ -711,11 +758,11 @@ function bindSettings(): void {
     let message: string;
     try {
       const r = mergePasses(passes, parseExport(await f.text()));
-      if (r.added + r.updated === 0) {
+      if (r.added.length + r.updated.length === 0) {
         message = r.unchanged ? 'Nothing new in that backup.' : 'That backup has no passes in it.';
       } else {
         if (!commit(r.passes)) return;
-        const parts = [r.added && `${r.added} added`, r.updated && `${r.updated} updated`].filter(Boolean);
+        const parts = [r.added.length && `${r.added.length} added`, r.updated.length && `${r.updated.length} updated`].filter(Boolean);
         message = `Backup restored: ${parts.join(', ')}.`;
       }
     } catch (err) {
@@ -724,6 +771,269 @@ function bindSettings(): void {
     dialog.close();
     toast(message);
   });
+}
+
+// ---------- who is using this phone ----------
+
+const nameDialog = $<HTMLDialogElement>('name-dialog');
+/** What to do once a name has been given (the action that needed it). */
+let afterName: (() => void) | null = null;
+
+function askName(then: (() => void) | null = null): void {
+  afterName = then;
+  $<HTMLInputElement>('name-input').value = '';
+  openModal(nameDialog);
+}
+
+/** Run an action that records who did it, asking for the name first if this phone has none yet. */
+function withUser(action: () => void): void {
+  if (settings.user) action();
+  else askName(action);
+}
+
+function bindNameDialog(): void {
+  const input = $<HTMLInputElement>('name-input');
+  input.addEventListener('input', () => input.setCustomValidity(''));
+  $('name-form').addEventListener('submit', (e) => {
+    const name = cleanUser(input.value);
+    if (!name) {
+      e.preventDefault();
+      input.setCustomValidity('Enter your name.');
+      input.reportValidity();
+      return;
+    }
+    settings = { ...settings, user: name };
+    saveSettings(settings);
+  });
+  nameDialog.addEventListener('close', () => {
+    nameDialog.returnValue = '';
+    const then = afterName;
+    afterName = null;
+    if (settings.user) then?.();
+  });
+}
+
+// ---------- sync between phones ----------
+
+/** Passes worth sending: everything that hasn't expired. */
+function activePasses(): Pass[] {
+  const today = localDay(new Date());
+  return passes.filter((p) => expiry(p, today).state !== 'expired');
+}
+
+const appUrl = () => `${location.origin}${location.pathname}`;
+
+function mergeSummary(added: string[], updated: string[], sender: string): string {
+  if (!added.length && !updated.length) return sender ? `Already up to date with ${sender}’s phone.` : 'Already up to date.';
+  const parts = [added.length ? `Added ${nameList(added)}` : '', updated.length ? `${added.length ? 'updated' : 'Updated'} ${nameList(updated)}` : ''];
+  return `${parts.filter(Boolean).join(', ')}${sender ? ` from ${sender}` : ''}.`;
+}
+
+/** A sync payload that arrived while a dialog was open; handled when it closes. */
+let pendingSync: string | null = null;
+let received: SyncData | null = null;
+
+/** Offer the passes in a sync link (or a picture of a sync code) for merging into this phone. */
+function receive(payload: string): void {
+  if (document.querySelector('dialog[open]')) {
+    pendingSync = payload;
+    return;
+  }
+  let data: SyncData;
+  try {
+    data = decodeSync(payload, new Date(), newId);
+  } catch (err) {
+    toast(err instanceof Error ? err.message : 'Couldn’t read that code.');
+    return;
+  }
+  const result = mergePasses(passes, data.passes);
+  if (!result.added.length && !result.updated.length) {
+    toast(mergeSummary([], [], data.sender));
+    return;
+  }
+  received = data;
+  const onlyUpdates = !result.added.length;
+  const from = data.sender ? ` from ${data.sender}` : '';
+  $('receive-title').textContent = onlyUpdates ? `Update passes${from}?` : `Add passes${from}?`;
+  $('receive-dialog').querySelector<HTMLButtonElement>('button[value="accept"]')!.textContent = onlyUpdates ? 'Update' : 'Add';
+  $('receive-list').replaceChildren(
+    ...data.passes.map((inc) => {
+      const mine = passes.find((p) => p.number === inc.number);
+      const merged = mine ? mergePass(mine, inc) : { pass: inc, changed: true };
+      const left = remainingOf(merged.pass);
+      const note = !mine
+        ? 'new on this phone'
+        : !merged.changed
+          ? 'already up to date'
+          : left !== remainingOf(mine)
+            ? `this phone has ${remainingOf(mine)}`
+            : 'history updated';
+      return h('li', {}, h('strong', { text: merged.pass.name }), h('span', { text: `${rides(left)} left · ${note}` }));
+    }),
+  );
+  openModal($<HTMLDialogElement>('receive-dialog'));
+}
+
+/** A link of the form <app>#sync=<payload> was opened: take the payload out of the address and offer it. */
+function takeSyncHash(): boolean {
+  if (!location.hash.startsWith(SYNC_HASH)) return false;
+  const payload = location.hash.slice(SYNC_HASH.length);
+  history.replaceState(null, '', `${location.pathname}${location.search}#/`);
+  receive(payload);
+  return true;
+}
+
+function bindSync(): void {
+  const dialog = $<HTMLDialogElement>('sync-dialog');
+  const status = $('sync-status');
+  let chunks: string[] = [];
+  let page = 0;
+  const setStatus = (text: string, state = '') => {
+    status.hidden = !text;
+    status.textContent = text;
+    status.className = `import-status ${state}`;
+  };
+
+  const show = () => {
+    const has = chunks.length > 0;
+    $('sync-send').hidden = !has;
+    $('sync-none').hidden = has;
+    $('sync-link').hidden = !has;
+    if (!has) return;
+    $('sync-qr').innerHTML = qrSvg(syncUrl(appUrl(), chunks[page]), 'L'); // generated from module coordinates only
+    $('sync-pager').hidden = chunks.length < 2;
+    $('sync-page').textContent = `Code ${page + 1} of ${chunks.length}`;
+    $<HTMLButtonElement>('sync-prev').disabled = page === 0;
+    $<HTMLButtonElement>('sync-next').disabled = page === chunks.length - 1;
+  };
+
+  $('sync-open').addEventListener('click', () => {
+    const active = activePasses();
+    chunks = active.length ? syncChunks(active, settings.user) : [];
+    page = 0;
+    const many = chunks.length > 1 ? ` It takes ${chunks.length} codes: scan them one after the other.` : '';
+    $('sync-what').textContent = `Show this code to the other phone to give it ${nameList(active.map((p) => p.name))}, with the ride history.${many}`;
+    setStatus('');
+    show();
+    openModal(dialog);
+  });
+  $('sync-prev').addEventListener('click', () => {
+    page = Math.max(0, page - 1);
+    show();
+  });
+  $('sync-next').addEventListener('click', () => {
+    page = Math.min(chunks.length - 1, page + 1);
+    show();
+  });
+
+  $('sync-link').addEventListener('click', async () => {
+    const url = syncUrl(appUrl(), encodeSync(activePasses(), settings.user));
+    if (typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ title: 'Ferry passes', text: 'Open this on your phone to get our ferry passes.', url });
+        return;
+      } catch (err) {
+        if ((err as DOMException).name === 'AbortError') return;
+        /* sharing isn't available after all: copy instead */
+      }
+    }
+    setStatus((await copyText(url)) ? 'Link copied. Paste it into a message to the other person.' : 'Couldn’t copy the link.', 'ok');
+  });
+
+  // ----- scanning the other phone's code -----
+  const scanDialog = $<HTMLDialogElement>('scan-dialog');
+  const scanStatus = $('scan-status');
+  const setScanStatus = (text: string, state = '') => {
+    scanStatus.textContent = text;
+    scanStatus.className = `import-status ${state}`;
+  };
+  let seen = new Set<number>();
+  let added: string[] = [];
+  let updated: string[] = [];
+
+  const onCode = (text: string) => {
+    const payload = extractPayload(text);
+    if (!payload) {
+      if (/^\d{16,30}$/.test(text.trim())) {
+        // The camera is on a pass itself, not a sync code: start adding it.
+        scanDialog.close();
+        dialog.close();
+        openPassDialog(null);
+        fNumber.value = text.trim();
+        validateNumber();
+        setImportStatus('Read the pass number from the QR code. Fill in the rest.', 'ok');
+        return;
+      }
+      setScanStatus('That isn’t a Ferry Passes sync code.', 'warn');
+      return;
+    }
+    let data: SyncData;
+    try {
+      data = decodeSync(payload, new Date(), newId);
+    } catch (err) {
+      setScanStatus(err instanceof Error ? err.message : 'Couldn’t read that code.', 'warn');
+      return;
+    }
+    const result = mergePasses(passes, data.passes);
+    if ((result.added.length || result.updated.length) && !commit(result.passes)) {
+      setScanStatus('Couldn’t save: this browser’s storage is full or blocked.', 'warn');
+      return;
+    }
+    added.push(...result.added);
+    updated.push(...result.updated.filter((n) => !added.includes(n)));
+    seen.add(data.index);
+    if (seen.size < data.count) {
+      setScanStatus(`Code ${data.index} of ${data.count} read. Show the next code.`, 'ok');
+      return;
+    }
+    scanDialog.close();
+    dialog.close();
+    toast(mergeSummary(added, updated, data.sender));
+  };
+
+  const scanner = new CameraScanner($<HTMLVideoElement>('scan-video'), onCode);
+  $('sync-scan').addEventListener('click', async () => {
+    seen = new Set();
+    added = [];
+    updated = [];
+    setScanStatus('Starting the camera…', 'busy');
+    openModal(scanDialog);
+    try {
+      await scanner.start();
+      if (!scanDialog.open) scanner.stop();
+      // Unless the first frame already produced a result.
+      else if (scanStatus.classList.contains('busy')) setScanStatus('Point the camera at the code on the other phone.');
+    } catch (err) {
+      setScanStatus(cameraErrorMessage(err), 'warn');
+    }
+  });
+  $('scan-close').addEventListener('click', () => scanDialog.close());
+  scanDialog.addEventListener('close', () => scanner.stop());
+
+  // ----- a link or picture of a code -----
+  const receiveDialog = $<HTMLDialogElement>('receive-dialog');
+  receiveDialog.addEventListener('close', () => {
+    const accept = receiveDialog.returnValue === 'accept';
+    receiveDialog.returnValue = '';
+    const data = received;
+    received = null;
+    if (!accept || !data) return;
+    const result = mergePasses(passes, data.passes);
+    if (commit(result.passes)) toast(mergeSummary(result.added, result.updated, data.sender));
+  });
+
+  // Dialog close events don't bubble, hence the capture. A payload that had to wait is offered now.
+  document.addEventListener(
+    'close',
+    () =>
+      queueMicrotask(() => {
+        if (!pendingSync || document.querySelector('dialog[open]')) return;
+        const payload = pendingSync;
+        pendingSync = null;
+        receive(payload);
+      }),
+    true,
+  );
 }
 
 // ---------- PWA ----------
@@ -783,8 +1093,13 @@ $('app-version').title = `WSF Pass Manager version ${__APP_VERSION__}`;
 bindPassView();
 bindPassDialog();
 bindSettings();
+bindNameDialog();
+bindSync();
 polyfillLightDismiss();
-window.addEventListener('hashchange', render);
+window.addEventListener('hashchange', () => {
+  takeSyncHash(); // leaves the address on the list
+  render();
+});
 document.addEventListener('visibilitychange', () => {
   // The day may have changed while the app was in the background; expiry text depends on it.
   if (document.visibilityState === 'visible') render();
@@ -798,3 +1113,5 @@ window.addEventListener('storage', () => {
 });
 setupPwa();
 render();
+if (!settings.user) askName();
+takeSyncHash();

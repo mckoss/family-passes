@@ -1,7 +1,7 @@
 // Persistence: passes and settings live in localStorage on this device, and can be exported to
 // and imported from a JSON file.
 
-import { isIsoDate, LOG_LIMIT, normalizeNumber, type LogEntry, type Pass, type PassKind } from './passes';
+import { clampCount, compareEvents, defaultName, isIsoDate, normalizeNumber, type Pass, type PassKind, type RideEvent } from './passes';
 
 const PASSES_KEY = 'wsf.passes.v1';
 const SETTINGS_KEY = 'wsf.settings.v1';
@@ -12,6 +12,8 @@ export const DEFAULT_WSF_URL = 'https://wave2go.wsdot.com/webstore/landingpage?c
 export interface Settings {
   /** The page opened to buy, reload or check a pass. */
   wsfUrl: string;
+  /** Who uses this phone; recorded with each ride. Empty until they have been asked. */
+  user: string;
 }
 
 export const EXPORT_APP = 'wsf-pass-manager';
@@ -21,25 +23,29 @@ export interface ExportFile {
   format: 1;
   exportedAt: string;
   passes: Pass[];
-  settings: Settings;
 }
 
 type Json = Record<string, unknown>;
 const isObj = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v);
 const str = (v: unknown, fallback = ''): string => (typeof v === 'string' ? v : fallback);
-const count = (v: unknown, fallback: number): number =>
-  typeof v === 'number' && Number.isFinite(v) ? Math.min(999, Math.max(0, Math.round(v))) : fallback;
+const time = (v: unknown, fallback = 0): number => (typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : fallback);
 
-function readLog(v: unknown): LogEntry[] {
+/** A person's name as stored: trimmed, single-spaced, at most 24 characters. */
+export function cleanUser(v: unknown): string {
+  return str(v).replace(/\s+/g, ' ').trim().slice(0, 24);
+}
+
+function readEvents(v: unknown): RideEvent[] {
   if (!Array.isArray(v)) return [];
-  const out: LogEntry[] = [];
+  const out = new Map<string, RideEvent>();
   for (const e of v) {
-    if (!isObj(e) || typeof e.at !== 'string') continue;
-    if (e.type === 'use' && typeof e.count === 'number') out.push({ at: e.at, type: 'use', count: count(e.count, 1) });
-    else if (e.type === 'set' && typeof e.from === 'number' && typeof e.to === 'number')
-      out.push({ at: e.at, type: 'set', from: count(e.from, 0), to: count(e.to, 0) });
+    if (!isObj(e) || typeof e.n !== 'number' || (e.type !== 'use' && e.type !== 'set')) continue;
+    const at = time(e.at, -1);
+    if (at < 0) continue;
+    const event: RideEvent = { at, by: str(e.by), type: e.type, n: clampCount(e.n), ...(e.undone === true ? { undone: true as const } : {}) };
+    out.set(`${event.at}|${event.by}`, event);
   }
-  return out.slice(-LOG_LIMIT);
+  return [...out.values()].sort(compareEvents);
 }
 
 /** Validate one stored or imported pass. Returns null for anything that isn't usable as a pass. */
@@ -49,21 +55,19 @@ export function readPass(v: unknown): Pass | null {
   const id = str(v.id);
   if (!number || !id) return null;
   const kind: PassKind = v.kind === 'vehicle' ? 'vehicle' : 'passenger';
-  const total = Math.max(1, count(v.total, kind === 'vehicle' ? 20 : 10));
-  const now = new Date(0).toISOString();
   const expires = str(v.expires);
+  const createdAt = time(v.createdAt);
   return {
     id,
     kind,
-    name: str(v.name).trim() || (kind === 'vehicle' ? 'Vehicle pass' : 'Passenger pass'),
+    name: str(v.name).trim() || defaultName(kind),
     number,
-    total,
-    remaining: count(v.remaining, total),
+    total: typeof v.total === 'number' ? clampCount(v.total, 1) : kind === 'vehicle' ? 20 : 10,
     expires: isIsoDate(expires) ? expires : null,
     order: str(v.order),
-    log: readLog(v.log),
-    createdAt: str(v.createdAt, now),
-    updatedAt: str(v.updatedAt, str(v.createdAt, now)),
+    events: readEvents(v.events),
+    createdAt,
+    editedAt: time(v.editedAt, createdAt),
   };
 }
 
@@ -93,7 +97,8 @@ export function cleanUrl(v: unknown): string {
 }
 
 function readSettings(v: unknown): Settings {
-  return { wsfUrl: cleanUrl(isObj(v) ? v.wsfUrl : undefined) };
+  const o = isObj(v) ? v : {};
+  return { wsfUrl: cleanUrl(o.wsfUrl), user: cleanUser(o.user) };
 }
 
 function parse(raw: string | null): unknown {
@@ -132,8 +137,8 @@ export function saveSettings(settings: Settings, storage: Storage = localStorage
   }
 }
 
-export function exportFile(passes: Pass[], settings: Settings, now: Date): ExportFile {
-  return { app: EXPORT_APP, format: 1, exportedAt: now.toISOString(), passes, settings };
+export function exportFile(passes: Pass[], now: Date): ExportFile {
+  return { app: EXPORT_APP, format: 1, exportedAt: now.toISOString(), passes };
 }
 
 /** Read a backup file's passes. Throws if the text isn't a backup from this app. */
@@ -143,39 +148,4 @@ export function parseExport(text: string): Pass[] {
     throw new Error('That file isn’t a Ferry Passes backup.');
   }
   return readPasses(data.passes);
-}
-
-export interface MergeResult {
-  passes: Pass[];
-  added: number;
-  updated: number;
-  unchanged: number;
-}
-
-/**
- * Merge imported passes into the current ones. A pass is the same pass if its number matches;
- * the copy changed most recently wins, so a ride counted on another phone isn't lost.
- */
-export function mergePasses(current: Pass[], incoming: Pass[]): MergeResult {
-  const passes = [...current];
-  const ids = new Set(current.map((p) => p.id));
-  let added = 0;
-  let updated = 0;
-  let unchanged = 0;
-  for (const inc of incoming) {
-    const i = passes.findIndex((p) => p.number === inc.number);
-    if (i < 0) {
-      let id = inc.id;
-      while (ids.has(id)) id += 'x';
-      ids.add(id);
-      passes.push({ ...inc, id });
-      added++;
-    } else if (inc.updatedAt > passes[i].updatedAt) {
-      passes[i] = { ...inc, id: passes[i].id };
-      updated++;
-    } else {
-      unchanged++;
-    }
-  }
-  return { passes, added, updated, unchanged };
 }

@@ -2,6 +2,15 @@
 
 All notable changes are listed here. The app follows [Semantic Versioning](https://semver.org/).
 
+## 0.2.0
+
+- Share passes between phones. "Sync with another phone" shows a QR code with this phone's current passes and their ride history; the other phone scans it with its camera, or opens a link sent by message.
+- Histories from two phones are combined rather than one replacing the other, so rides recorded on both are all counted and both phones arrive at the same number.
+- The app asks for your name once and records it, with the date and time, on every ride and correction.
+- An undone ride stays in the history, struck through, so the undo reaches other phones too.
+- Pointing the scanner at a pass's own QR code starts adding that pass.
+- Stored passes use a new format (a list of events instead of a count). 0.1.0 was never published, so there is nothing to migrate.
+
 ## 0.1.0
 
 First version.

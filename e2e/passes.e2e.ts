@@ -27,19 +27,25 @@ test('using a ride counts down, can be undone, and survives a reload', async ({ 
   await expect(page.locator('#toast')).toContainText('Used 1 ride. 19 left.');
   await expect(page.locator('#log li')).toHaveCount(1);
 
+  await expect(page.locator('#log li')).toContainText('Mike used 1 ride');
+
   await page.click('#toast-action'); // Undo
   await expect(remaining(page)).toHaveText('20 rides');
-  await expect(page.locator('#log li')).toHaveCount(0);
+  // An undone ride stays in the history, marked, so other phones learn of the undo too.
+  await expect(page.locator('#log li')).toHaveCount(1);
+  await expect(page.locator('#log li.undone')).toContainText('Mike used 1 ride · undone');
+  await expect(page.locator('#undo')).toBeDisabled();
 
   await page.click('#use');
   await page.click('#use');
   await page.reload();
   await expect(remaining(page)).toHaveText('18 rides');
-  await expect(page.locator('#log li')).toHaveCount(2);
+  await expect(page.locator('#log li')).toHaveCount(3);
   expect(await scanShownCode(page)).toBe(CAR);
 
   await page.click('#undo');
   await expect(remaining(page)).toHaveText('19 rides');
+  await expect(page.locator('#log li.undone')).toHaveCount(2);
 });
 
 test('a passenger pass starts with 10 rides and uses one per rider', async ({ page }) => {
@@ -52,7 +58,7 @@ test('a passenger pass starts with 10 rides and uses one per rider', async ({ pa
   await expect(page.locator('#use')).toHaveText('Use 3 rides');
   await page.click('#use');
   await expect(remaining(page)).toHaveText('7 rides');
-  await expect(page.locator('#log li').first()).toContainText('Used 3 rides');
+  await expect(page.locator('#log li').first()).toContainText('Mike used 3 rides');
   // The rider count goes back to one for the next sailing.
   await expect(page.locator('#use')).toHaveText('Use 1 ride');
 });
@@ -136,7 +142,7 @@ test('the count can be corrected to match WSF, and the correction undone', async
   await page.fill('#count-input', '13');
   await page.keyboard.press('Enter');
   await expect(remaining(page)).toHaveText('13 rides');
-  await expect(page.locator('#log li').first()).toContainText('Count corrected from 20 to 13');
+  await expect(page.locator('#log li').first()).toContainText('Mike set the count to 13 (was 20)');
 
   await page.click('#fix-count');
   await page.fill('#count-input', '2');
@@ -215,5 +221,11 @@ test('the code is black on white and large, in dark mode too', async ({ page }) 
   const viewport = page.viewportSize()!;
   expect(box.width).toBeGreaterThan(viewport.width * 0.8);
   expect(box.y + box.height).toBeLessThan(viewport.height); // whole code on screen without scrolling
-  expect(await page.locator('.qr-card').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(255, 255, 255)');
+  expect(await page.locator('#view-pass .qr-card').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(255, 255, 255)');
+});
+
+test('a partly used pass shows who entered its starting count', async ({ page }) => {
+  await addPass(page, { number: CAR, remaining: 14 });
+  await expect(remaining(page)).toHaveText('14 rides');
+  await expect(page.locator('#log li')).toContainText('Mike set the count to 14 (was 20)');
 });

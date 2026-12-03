@@ -37,6 +37,8 @@
           <button type="button" class="btn primary" id="empty-add">Add a pass</button>
         </div>
         <div class="home-links">
+          <button type="button" class="btn" id="sync-open">Sync with another phone</button>
+          <p class="hint">Share passes and their ride history with family, or pick up the rides they have used.</p>
           <a class="btn" id="buy-link" target="_blank" rel="noopener">Buy or reload a pass at WSF</a>
           <p class="hint">Opens the Washington State Ferries store in your browser. When you have the new pass, come back here and add it.</p>
         </div>
@@ -76,7 +78,7 @@
               <button type="button" class="btn small" id="undo">Undo last</button>
             </div>
             <ol class="log" id="log" reversed></ol>
-            <p class="hint" id="log-empty">Nothing yet. Rides you use are listed here.</p>
+            <p class="hint" id="log-empty">Nothing yet. Rides are listed here with who used them and when.</p>
           </section>
         </div>
       </section>
@@ -183,6 +185,11 @@
     <dialog id="settings-dialog" class="sheet" aria-labelledby="settings-title" closedby="any">
       <h1 id="settings-title">Settings</h1>
       <label class="field">
+        <span class="label">Your name</span>
+        <input type="text" id="user-name" maxlength="24" autocomplete="given-name" autocapitalize="words" />
+        <span class="hint">Saved with each ride you record, so everyone sharing a pass can see who used it.</span>
+      </label>
+      <label class="field">
         <span class="label">WSF store link</span>
         <input type="url" id="wsf-url" inputmode="url" spellcheck="false" autocapitalize="off" />
         <span class="hint">The page opened to buy, reload or check a pass. Paste a different link here if this one stops working.</span>
@@ -206,6 +213,73 @@
       <form method="dialog" class="dialog-actions">
         <span class="spacer"></span>
         <button class="btn primary" autofocus>Done</button>
+      </form>
+    </dialog>
+
+    <dialog id="sync-dialog" class="sheet" aria-labelledby="sync-title" closedby="any">
+      <h1 id="sync-title">Sync with another phone</h1>
+      <div id="sync-send">
+        <p id="sync-what"></p>
+        <div class="qr-card sync-card">
+          <div class="qr" id="sync-qr" role="img" aria-label="Sync code for this phone’s passes"></div>
+        </div>
+        <div class="pager" id="sync-pager" hidden>
+          <button type="button" class="btn small" id="sync-prev">Previous</button>
+          <span id="sync-page" aria-live="polite"></span>
+          <button type="button" class="btn small" id="sync-next">Next</button>
+        </div>
+        <p class="hint">On the other phone, open Ferry Passes, choose “Sync with another phone”, then “Scan a code”. A scan copies one way: to bring both phones up to date, scan each other’s code.</p>
+      </div>
+      <p id="sync-none" hidden>This phone has no current passes to share. You can still scan another phone’s code.</p>
+      <div class="settings-row">
+        <button type="button" class="btn primary" id="sync-scan">Scan a code</button>
+        <button type="button" class="btn" id="sync-link">Send as a link</button>
+      </div>
+      <p class="hint">A code or link holds the pass numbers, so share it only with people you’d hand the pass to.</p>
+      <p class="import-status" id="sync-status" role="status" hidden></p>
+      <form method="dialog" class="dialog-actions">
+        <span class="spacer"></span>
+        <button class="btn">Done</button>
+      </form>
+    </dialog>
+
+    <dialog id="scan-dialog" aria-labelledby="scan-title">
+      <h1 id="scan-title">Scan a code</h1>
+      <div class="scan-view">
+        <video id="scan-video" playsinline muted></video>
+      </div>
+      <p class="import-status" id="scan-status" role="status"></p>
+      <div class="dialog-actions">
+        <span class="spacer"></span>
+        <button type="button" class="btn" id="scan-close">Close</button>
+      </div>
+    </dialog>
+
+    <dialog id="receive-dialog" aria-labelledby="receive-title">
+      <form method="dialog">
+        <h1 id="receive-title"></h1>
+        <ul class="receive-list" id="receive-list"></ul>
+        <p class="hint">Rides recorded on this phone are kept: the two histories are combined.</p>
+        <div class="dialog-actions">
+          <span class="spacer"></span>
+          <button class="btn" value="cancel">Not now</button>
+          <button class="btn primary" value="accept" autofocus>Add</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="name-dialog" aria-labelledby="name-title" closedby="none">
+      <form method="dialog" id="name-form">
+        <h1 id="name-title">What’s your name?</h1>
+        <p>It is saved with each ride you record, so everyone sharing a pass can see who used it and when.</p>
+        <label class="field">
+          <span class="label">Your name</span>
+          <input type="text" id="name-input" maxlength="24" autocomplete="given-name" autocapitalize="words" placeholder="e.g. Mike" required autofocus />
+        </label>
+        <div class="dialog-actions">
+          <span class="spacer"></span>
+          <button class="btn primary" value="save">Continue</button>
+        </div>
       </form>
     </dialog>
 

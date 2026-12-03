@@ -1,6 +1,6 @@
-// QR reading from an image. Uses the native BarcodeDetector when it supports QR codes, otherwise
+// QR reading from an image or the camera. Uses the native BarcodeDetector when it supports QR codes, otherwise
 // jsQR (lazy-loaded, cached for offline use by the service worker).
-// Adapted from mckoss/qrcode-builder (src/scan.ts), without the camera scanner.
+// Adapted from mckoss/qrcode-builder (src/scan.ts), with a simpler camera scanner (no zoom).
 
 type Decode = (canvas: HTMLCanvasElement) => Promise<string | null>;
 
@@ -91,4 +91,95 @@ export async function decodeImage(file: Blob): Promise<string | null> {
     bitmap.close();
   }
   return null;
+}
+
+// ---------- camera ----------
+
+export function cameraErrorMessage(err: unknown): string {
+  switch ((err as DOMException)?.name) {
+    case 'NotAllowedError':
+    case 'SecurityError':
+      return 'Camera access was blocked. Allow it in your browser’s site settings, or use a link instead.';
+    case 'NotFoundError':
+    case 'OverconstrainedError':
+      return 'No camera found. Ask for the passes as a link instead.';
+    case 'NotReadableError':
+      return 'The camera is busy in another app. Close it and try again.';
+    default:
+      return 'Couldn’t start the camera. Ask for the passes as a link instead.';
+  }
+}
+
+/**
+ * Reads QR codes from the camera until stopped, reporting each code it sees. The same code is
+ * reported again only after something else (or nothing) has been in view, so holding the phone
+ * still doesn't repeat it.
+ */
+export class CameraScanner {
+  private stream: MediaStream | null = null;
+  private timer = 0;
+  private running = false;
+  private last: string | null = null;
+  private misses = 0;
+  private readonly canvas = document.createElement('canvas');
+
+  constructor(
+    private readonly video: HTMLVideoElement,
+    private readonly onCode: (text: string) => void,
+  ) {}
+
+  async start(): Promise<void> {
+    this.stop();
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+    });
+    this.stream = stream;
+    this.running = true;
+    this.video.srcObject = stream;
+    this.video.setAttribute('playsinline', '');
+    this.video.muted = true;
+    await this.video.play().catch(() => {});
+    const decode = await getDecoder();
+    const ctx = this.canvas.getContext('2d', { willReadFrequently: true })!;
+    const tick = async () => {
+      if (!this.running) return;
+      const v = this.video;
+      if (v.videoWidth && v.readyState >= 2) {
+        // The centered square of the frame, which is what the viewfinder shows.
+        const size = Math.min(v.videoWidth, v.videoHeight);
+        const out = Math.min(size, 1200);
+        this.canvas.width = this.canvas.height = out;
+        ctx.drawImage(v, (v.videoWidth - size) / 2, (v.videoHeight - size) / 2, size, size, 0, 0, out, out);
+        let text: string | null = null;
+        try {
+          text = await decode(this.canvas);
+        } catch {
+          /* transient decode failure: keep scanning */
+        }
+        if (!this.running) return;
+        if (!text) {
+          if (++this.misses >= 4) this.last = null;
+        } else {
+          this.misses = 0;
+          if (text !== this.last) {
+            this.last = text;
+            this.onCode(text);
+          }
+        }
+      }
+      if (this.running) this.timer = window.setTimeout(tick, 140);
+    };
+    void tick();
+  }
+
+  stop(): void {
+    this.running = false;
+    clearTimeout(this.timer);
+    this.stream?.getTracks().forEach((t) => t.stop());
+    this.stream = null;
+    this.video.srcObject = null;
+    this.last = null;
+    this.misses = 0;
+  }
 }

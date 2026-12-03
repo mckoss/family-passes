@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page, type TestInfo } from '@playwright/test';
+import { expect, type Browser, type BrowserContext, type Locator, type Page, type TestInfo } from '@playwright/test';
 import jsQR from 'jsqr';
 import { PNG } from 'pngjs';
 import QRCode from 'qrcode';
@@ -7,12 +7,61 @@ import QRCode from 'qrcode';
 export const CAR = '1234567890123456789012';
 export const WALK = '9876543210987654321098';
 
-/** Open the app with empty storage. */
-export async function freshApp(page: Page): Promise<void> {
+/**
+ * Open the app with no passes, as a phone whose owner has already given their name (pass `null`
+ * for a phone that has never been asked).
+ */
+export async function freshApp(page: Page, user: string | null = 'Mike'): Promise<void> {
   await page.goto('./');
-  await page.evaluate(() => localStorage.clear());
+  await page.evaluate((name) => {
+    localStorage.clear();
+    if (name) localStorage.setItem('wsf.settings.v1', JSON.stringify({ user: name }));
+  }, user);
   await page.reload();
   await expect(page.locator('#app-version')).toHaveText(/^v\d+\.\d+\.\d+$/);
+}
+
+/** A second phone: its own storage, opened as `user`. */
+export async function otherPhone(browser: Browser, testInfo: TestInfo, user: string | null, init?: (context: BrowserContext) => Promise<void>): Promise<Page> {
+  const context = await browser.newContext({ ...testInfo.project.use, serviceWorkers: 'block' });
+  await init?.(context);
+  const page = await context.newPage();
+  await freshApp(page, user);
+  return page;
+}
+
+/** The link in the sync code currently on screen, read as another phone's camera would. */
+export async function shownSyncLink(page: Page): Promise<string> {
+  const text = decodePng(await page.locator('#sync-qr').screenshot());
+  expect(text, 'sync code should scan').toBeTruthy();
+  return text!;
+}
+
+/**
+ * Replace the camera with a canvas stream showing `text` as a QR code on a busy background, so
+ * camera scanning can be tested headlessly.
+ */
+export async function fakeCamera(context: BrowserContext, text: string): Promise<void> {
+  const dataUrl = await QRCode.toDataURL(text, { width: 420, margin: 4, errorCorrectionLevel: 'L' });
+  await context.addInitScript((src: string) => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      const c = document.createElement('canvas');
+      c.width = 640;
+      c.height = 480;
+      const g = c.getContext('2d')!;
+      const img = new Image();
+      img.src = src;
+      await img.decode();
+      const draw = () => {
+        g.fillStyle = '#887766';
+        g.fillRect(0, 0, 640, 480);
+        g.drawImage(img, 110, 30, 420, 420);
+      };
+      draw();
+      setInterval(draw, 60);
+      return c.captureStream(15);
+    };
+  }, dataUrl);
 }
 
 /** Fail the test on uncaught page errors and console errors. */

@@ -1,17 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { createPass, useRides, type Pass, type PassFields } from './passes';
-import {
-  cleanUrl,
-  DEFAULT_WSF_URL,
-  exportFile,
-  loadPasses,
-  loadSettings,
-  mergePasses,
-  parseExport,
-  readPass,
-  savePasses,
-  saveSettings,
-} from './store';
+import { createPass, undoLast, useRides, type Pass, type PassFields } from './passes';
+import { cleanUrl, cleanUser, DEFAULT_WSF_URL, exportFile, loadPasses, loadSettings, parseExport, readPass, savePasses, saveSettings } from './store';
 
 class MemoryStorage implements Storage {
   private data = new Map<string, string>();
@@ -49,15 +38,15 @@ const fields = (over: Partial<PassFields> = {}): PassFields => ({
   order: '20261023-12345678',
   ...over,
 });
-const car = (): Pass => createPass(fields(), T0, 'car');
-const walkOn = (): Pass => createPass(fields({ kind: 'passenger', name: 'Walk-on', number: '9999', total: 10, remaining: 10 }), T0, 'walk');
+const car = (): Pass => createPass(fields(), T0, 'car', 'Mike');
+const walkOn = (): Pass => createPass(fields({ kind: 'passenger', name: 'Walk-on', number: '9999', total: 10, remaining: 7 }), T0, 'walk', 'Debbie');
 
 let storage: MemoryStorage;
 beforeEach(() => (storage = new MemoryStorage()));
 
 describe('passes in storage', () => {
   it('round-trips', () => {
-    const passes = [useRides(car(), 2, T1), walkOn()];
+    const passes = [undoLast(useRides(useRides(car(), 2, T1, 'Mike'), 1, T1, 'Debbie'))!, walkOn()];
     expect(savePasses(passes, storage)).toBe(true);
     expect(loadPasses(storage)).toEqual(passes);
   });
@@ -79,15 +68,29 @@ describe('passes in storage', () => {
     expect(readPass(null)).toBeNull();
     expect(readPass({ id: 'x' })).toBeNull();
     expect(readPass({ number: '123' })).toBeNull();
-    expect(readPass({ id: 'x', number: ' 12 3 ', kind: 'boat', remaining: 'lots', expires: 'soon', log: [{ type: 'use' }, 7] })).toMatchObject({
+    const odd = {
+      id: 'x',
+      number: ' 12 3 ',
+      kind: 'boat',
+      total: 'lots',
+      expires: 'soon',
+      events: [{ type: 'use' }, 7, { at: 5000, by: 'Mike', type: 'use', n: 2.4 }, { at: 5000, by: 'Mike', type: 'use', n: 2 }, { at: 1000, type: 'set', n: 9, undone: true }],
+    };
+    expect(readPass(odd)).toEqual({
       id: 'x',
       number: '123',
       kind: 'passenger',
       name: 'Passenger pass',
       total: 10,
-      remaining: 10,
       expires: null,
-      log: [],
+      order: '',
+      // Sorted by time, one event per moment and person, counts whole.
+      events: [
+        { at: 1000, by: '', type: 'set', n: 9, undone: true },
+        { at: 5000, by: 'Mike', type: 'use', n: 2 },
+      ],
+      createdAt: 0,
+      editedAt: 0,
     });
   });
 
@@ -98,13 +101,19 @@ describe('passes in storage', () => {
 });
 
 describe('settings', () => {
-  it('defaults to the WSF store link', () => {
-    expect(loadSettings(storage)).toEqual({ wsfUrl: DEFAULT_WSF_URL });
+  it('defaults to the WSF store link and no name', () => {
+    expect(loadSettings(storage)).toEqual({ wsfUrl: DEFAULT_WSF_URL, user: '' });
   });
 
-  it('round-trips a custom link', () => {
-    saveSettings({ wsfUrl: 'https://example.com/passes' }, storage);
-    expect(loadSettings(storage).wsfUrl).toBe('https://example.com/passes');
+  it('round-trips a custom link and the name', () => {
+    saveSettings({ wsfUrl: 'https://example.com/passes', user: 'Debbie' }, storage);
+    expect(loadSettings(storage)).toEqual({ wsfUrl: 'https://example.com/passes', user: 'Debbie' });
+  });
+
+  it('tidies names', () => {
+    expect(cleanUser('  Mary   Jo ')).toBe('Mary Jo');
+    expect(cleanUser('x'.repeat(40))).toHaveLength(24);
+    expect(cleanUser(undefined)).toBe('');
   });
 
   it('accepts only web links', () => {
@@ -118,7 +127,7 @@ describe('settings', () => {
 describe('backup files', () => {
   it('round-trips an export', () => {
     const passes = [car(), walkOn()];
-    const text = JSON.stringify(exportFile(passes, { wsfUrl: DEFAULT_WSF_URL }, T1));
+    const text = JSON.stringify(exportFile(passes, T1));
     expect(parseExport(text)).toEqual(passes);
   });
 
@@ -126,29 +135,5 @@ describe('backup files', () => {
     expect(() => parseExport('[]')).toThrow(/backup/);
     expect(() => parseExport('nope')).toThrow(/backup/);
     expect(() => parseExport(JSON.stringify({ app: 'other', passes: [] }))).toThrow(/backup/);
-  });
-});
-
-describe('mergePasses', () => {
-  it('adds passes that are new', () => {
-    const r = mergePasses([car()], [walkOn()]);
-    expect(r).toMatchObject({ added: 1, updated: 0, unchanged: 0 });
-    expect(r.passes.map((p) => p.id)).toEqual(['car', 'walk']);
-  });
-
-  it('takes the more recently changed copy of the same pass', () => {
-    const used = useRides(car(), 3, T1);
-    const newer = mergePasses([car()], [{ ...used, id: 'other-phone' }]);
-    expect(newer).toMatchObject({ added: 0, updated: 1, unchanged: 0 });
-    expect(newer.passes[0]).toMatchObject({ id: 'car', remaining: 17 });
-
-    const older = mergePasses([used], [car()]);
-    expect(older).toMatchObject({ added: 0, updated: 0, unchanged: 1 });
-    expect(older.passes[0].remaining).toBe(17);
-  });
-
-  it('gives a new pass a free id', () => {
-    const r = mergePasses([car()], [{ ...walkOn(), id: 'car' }]);
-    expect(new Set(r.passes.map((p) => p.id)).size).toBe(2);
   });
 });

@@ -6,6 +6,7 @@ test.use({ serviceWorkers: 'allow' });
 
 async function appReadyOffline(page: import('@playwright/test').Page): Promise<void> {
   await page.goto('./');
+  await page.evaluate(() => localStorage.setItem('wsf.settings.v1', JSON.stringify({ user: 'Mike' })));
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
   // The worker has taken the page's requests once it controls the page.
   await page.reload();
