@@ -373,6 +373,8 @@ function renderPass(p: Pass): void {
   );
   $('log-card').hidden = log.hidden && added.hidden;
   $<HTMLButtonElement>('undo').disabled = !canUndo(p);
+  // A pass that isn't counted has nothing to take back.
+  $('undo').hidden = !counted && p.events.length === 0;
 }
 
 // ---------- the pass's photo ----------

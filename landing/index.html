@@ -6,7 +6,7 @@
     <meta name="color-scheme" content="light dark" />
     <meta name="text-scale" content="scale" />
     <title>Family Passes — your family’s passes on every phone</title>
-    <meta name="description" content="A free app that keeps the passes your family shares on everyone’s phone. Made for Washington State Ferries multi-ride passes, and it holds other passes with a QR code too. No account, works offline, and the server cannot read your passes." />
+    <meta name="description" content="A free app that keeps the passes your family shares on everyone’s phone. Made for Washington State Ferries multi-ride passes, and it holds memberships and other passes too, with a photo of the card. No account, works offline, and the server cannot read your passes." />
     <meta name="theme-color" content="#00694e" />
     <link rel="canonical" href="https://family-passes.mckoss.com/" />
     <link rel="icon" href="/app/favicon.svg" type="image/svg+xml" />
@@ -15,7 +15,7 @@
     <meta property="og:url" content="https://family-passes.mckoss.com/" />
     <meta property="og:site_name" content="Family Passes" />
     <meta property="og:title" content="Family Passes — your family’s passes on every phone" />
-    <meta property="og:description" content="The passes your family shares, on everyone’s phone and kept in step. Made for ferry passes; holds other passes with a QR code too. Free, no account, works offline." />
+    <meta property="og:description" content="The passes your family shares, on everyone’s phone and kept in step. Made for ferry passes; holds memberships and other passes too. Free, no account, works offline." />
     <link rel="stylesheet" href="./landing.css" />
     <script type="module" src="./landing.ts"></script>
   </head>
@@ -49,7 +49,7 @@
         <div class="wrap">
           <div class="hero-text">
             <h1 id="top" tabindex="-1">Your family’s passes, on every phone</h1>
-            <p class="lede">Family Passes keeps the passes your family shares on each phone in the family. It was made for Washington State Ferries multi-ride passes: anyone can show the code at the kiosk, and everyone sees the same number of rides left. It is not only for the ferry. Other passes with a QR code, such as a museum membership, can be kept in it too.</p>
+            <p class="lede">Family Passes keeps the passes your family shares on each phone in the family. It was made for Washington State Ferries multi-ride passes: anyone can show the code at the kiosk, and everyone sees the same number of rides left. It is not only for the ferry. Any other pass can be kept in it too, such as a museum membership or a library card, with a photo of the card.</p>
             <p class="cta">
               <a class="btn primary big" href="/app/">Open the app</a>
               <a class="more" href="#install">How to install it</a>
@@ -116,6 +116,16 @@
               <span class="ico"><svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M2.5 9.5a13.5 13.5 0 0 1 19 0M6 13a8.5 8.5 0 0 1 12 0M9.5 16.5a3.6 3.6 0 0 1 5 0M12 20h.01M4 3l16 18" /></svg></span>
               <h3>Works with no signal</h3>
               <p>Once it is installed, the app opens and shows your codes even with no signal on the dock. Changes catch up when the phone is back online.</p>
+            </li>
+            <li class="card">
+              <span class="ico"><svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2.4" /><path d="M3 10h18M7 14.5h4.5" /></svg></span>
+              <h3>Holds your other passes too</h3>
+              <p>A membership, a punch card, a library card. Type in what it says, add a photo of the card, and keep notes with it. If it has a QR code, the app shows that too.</p>
+            </li>
+            <li class="card">
+              <span class="ico"><svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3M12 15v1.5" /></svg></span>
+              <h3>Can be locked with a PIN</h3>
+              <p>Set a PIN, and the app asks for it each time it is opened. Someone who borrows your phone can’t open your passes.</p>
             </li>
             <li class="card wide">
               <span class="ico"><svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M13 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-7M8 11h5M8 15h7M19 2v6M16 5h6" /></svg></span>
@@ -246,7 +256,7 @@
           <div class="grid two">
             <div class="card">
               <h3>Locked on your phone first</h3>
-              <p>Your pass numbers, names, ride counts and history are locked (encrypted) on your phone before anything is sent.</p>
+              <p>Your pass numbers, names, notes, photos, ride counts and history are locked (encrypted) on your phone before anything is sent.</p>
             </div>
             <div class="card">
               <h3>The key stays with your family</h3>
@@ -254,7 +264,7 @@
             </div>
             <div class="card">
               <h3>The server only stores scrambled data</h3>
-              <p>Nobody who runs the server can read your pass numbers, your names, or how many rides you have. Neither can anybody who broke into it or got a copy of its database. The information to unlock it simply isn’t there.</p>
+              <p>Nobody who runs the server can read your pass numbers, your names or how many rides you have, or see your photos. Neither can anybody who broke into it or got a copy of its database. The information to unlock it simply isn’t there.</p>
             </div>
             <div class="card">
               <h3>No accounts, nothing to track</h3>
@@ -272,6 +282,7 @@
               <li>Treat an invitation link or QR code, and especially the recovery code, like a house key. Whoever has one can join your family and see your passes. Invitations expire after 24&nbsp;hours and work once. The recovery code works until you replace or cancel it.</li>
               <li>A phone you remove keeps the pass numbers it already had. Nothing can erase them from someone’s phone. So only share with people you’d hand the pass to anyway.</li>
               <li>If every phone in the family is lost and there is no recovery code, the shared data cannot be recovered by anyone, including us. That is the price of the server not being able to read it.</li>
+              <li>A PIN locks the app’s screen. It keeps out someone who picks up your phone. It is not a second lock on what the phone stores, so keep your phone’s own screen lock on as well.</li>
               <li>Like any website, the server necessarily sees that some phone connected, when, from which internet address, and how much scrambled data it stored. It does not see what the data says or whose it is.</li>
               <li>Passes also stay on each phone itself, so the app works with no connection. The app also has a backup file you can save.</li>
               <li>A family that no phone has used for 18 months is deleted from the server. The passes on your phones stay where they are.</li>
@@ -329,9 +340,22 @@
             <details class="box">
               <summary>Which passes work?</summary>
               <div class="body">
-                <p>It was made for Washington State Ferries multi-ride passes, and that is what it does best. It is not only for the ferry, though. Any pass whose code is a QR code can be kept in it and shared with the family, such as a museum membership. Add it from a screenshot, or type the number printed under its code, and the app shows the same QR code.</p>
-                <p>Two limits for now. The ride counter is made for ferry passes, so ignore it on a pass that has no rides to count. And a pass that uses a striped barcode, not a QR code, can’t be shown yet.</p>
+                <p>It was made for Washington State Ferries multi-ride passes, and that is what it does best. It is not only for the ferry, though. Choose “Other” when you add a pass, and it can be a museum membership, a punch card, a library card or anything else your family shares.</p>
+                <p>Such a pass needs only a name. You can add its number, an expiration date, notes and a photo of the card. If it has a set number of uses, the app counts them down. If its code is a QR code, type the number under the code, or add a photo that shows the code, and the app shows the same QR code.</p>
+                <p>One limit for now: a striped barcode can’t be drawn by the app. Add a photo of the card, and show the photo.</p>
               </div>
+            </details>
+            <details class="box">
+              <summary>Are photos private too?</summary>
+              <div class="body"><p>Yes. A photo is locked (encrypted) on your phone with the family key before it is sent, exactly like a pass number. The server stores it scrambled and cannot show it to anyone. Without a family, the photo never leaves your phone.</p></div>
+            </details>
+            <details class="box">
+              <summary>How many photos can a family keep?</summary>
+              <div class="body"><p>A family can store 25&nbsp;MB on the server. The app makes each photo small first, so that is room for at least 80 photos. The Family screen shows how much is used.</p></div>
+            </details>
+            <details class="box">
+              <summary>Can I lock the app?</summary>
+              <div class="body"><p>Yes. In Settings, set a PIN of four digits or more. The app then asks for it each time it is opened. The PIN stays on your phone; it is not shared with your family. If you forget it, the only way on is to erase this phone’s copy of the passes and join your family again.</p></div>
             </details>
           </div>
         </div>

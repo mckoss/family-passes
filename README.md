@@ -1,6 +1,6 @@
 # Family Passes
 
-A web app for a family that shares passes. It was made for Washington State Ferries multi-ride passes, and also holds other passes whose code is a QR code, such as a museum membership (the ride counter is made for ferry passes, and striped barcodes can't be shown yet). Each phone shows a pass's QR code for the terminal scanner and keeps count of the rides left, which the pass itself doesn't show. Linked phones stay in step by themselves: a ride used on one shows on the others, with who used it.
+A web app for a family that shares passes. It was made for Washington State Ferries multi-ride passes, and also holds any other pass, such as a museum membership or a punch card, with notes and a photo of the card. Each phone shows a pass's QR code for the terminal scanner and keeps count of the rides left, which the pass itself doesn't show. Linked phones stay in step by themselves: a ride used on one shows on the others, with who used it.
 
 No account, no ads, no tracking. It installs to the home screen and works offline. What a family shares online is encrypted on the phones; the server cannot read it.
 
@@ -25,11 +25,25 @@ This is a personal tool and is not affiliated with Washington State Ferries or W
   - A vehicle pass has a "Use 1 ride" button.
   - A passenger pass lets you pick how many riders first.
   - Every use is listed with who recorded it and when, and can be undone.
+- **Other passes.** Choose "Other" in the add form for a pass that isn't a ferry pass: a membership, a punch card, a library card.
+  - It needs only a name. A number, an expiration date and a count are optional.
+  - With a number, the app shows it as a QR code. With a count ("Uses on the pass"), it counts uses down like rides.
+  - A code that isn't a QR code (a striped barcode) can't be drawn. Add a photo of the card for those.
+- **Notes and a photo, on any pass.**
+  - Notes hold whatever else is worth having: the member's name, the level, where the pass is accepted.
+  - A photo of the card shows on the pass and opens full screen. The app shrinks it to at most 300 KB and redraws it, which also leaves out where it was taken.
+  - If the photo shows the card's QR code and the form has no number yet, the number is filled in from it.
+- **PIN lock.** Settings → "Set a PIN" (4 to 12 digits). The app then asks for the PIN each time it is opened, and after it has been out of view for more than a minute.
+  - The PIN is kept on the phone as a salted hash and isn't shared with the family.
+  - Five wrong tries in a row start a wait that doubles with each further wrong try.
+  - A forgotten PIN can't be recovered: "Forgot your PIN?" erases this phone's copy of the passes, and the phone joins the family again.
+  - It is a lock on the app's screen, not encryption of what the phone stores.
 - **Your name.** The app asks once who uses this phone ("Mike", "Debbie") and saves that name with each ride.
 - **A family.** "Family" → "Invite your family members" on one phone, which turns sharing on and shows the first invitation; "Invite a family member" for each further phone.
   - An invitation is a QR code or a link. It works once, for 24 hours.
   - From then on passes, rides left and the history are the same on every phone, and catch up whenever a phone is online. A ride used with no signal is sent later.
-  - A pass added on one phone appears on the others, with who added it. A pass deleted on one leaves the others.
+  - A pass added on one phone appears on the others, with who added it, its notes and its photo. A pass deleted on one leaves the others.
+  - A family can store 25 MB on the server, which is at least 80 photos. The Family screen shows how much is used.
   - "Linked phones" lists the family's phones and removes one, such as a lost phone.
   - A recovery code, shown once, gets the family back in if its only phone is lost or replaced.
   - There is no login. See [Privacy](#privacy) for what the server holds.
@@ -38,10 +52,11 @@ This is a personal tool and is not affiliated with Washington State Ferries or W
   - Histories are combined, not overwritten: if two people each used a ride since they last synced, both rides count, and both phones end up with the same number.
   - A scan copies one way. To bring two phones up to date with each other, each scans the other's code.
   - Expired passes aren't sent. A history too long for one code is spread over several.
+  - A photo is too big for a code. The pass arrives without its picture, and says so.
 - **Expiration.** Passes that expire within 14 days, have expired, or are empty are flagged.
 - **Check against WSF.** "Check on WSF" copies the pass number and opens the WSF store, where you paste it to see or reload the pass. "Correct count" then sets the rides left to what WSF shows.
 - **Buy or reload.** The list links to the WSF store's multi-ride page. The link is editable in Settings in case WSF moves it.
-- **Backup.** Save all passes to a JSON file and restore it. Restoring merges the same way syncing does, and reads backups from the old WSF Pass Manager.
+- **Backup.** Save all passes, with their photos, to a JSON file and restore it. Restoring merges the same way syncing does, and reads backups from the old WSF Pass Manager. The file is not encrypted.
 - **Offline.** A service worker caches the app after the first visit, and it can be installed. Saved passes, their QR codes and ride counting all work with no network.
 
 ### What it does not do
@@ -57,9 +72,9 @@ The old app at `mckoss.com/wsf-pass-manager/` and this one are separate sites to
 ## Privacy
 
 - **Passes stay on the phone.** Without a family, nothing leaves it.
-- **With a family, what is shared is encrypted on the phone first.** The first phone makes a random family key. Pass numbers, names, ride counts and history are encrypted with a key derived from it before upload.
+- **With a family, what is shared is encrypted on the phone first.** The first phone makes a random family key. Pass numbers, names, notes, photos, ride counts and history are encrypted with a key derived from it before upload.
 - **The family key never reaches the server.** It passes from phone to phone inside an invitation or the recovery code, in the part of the link after `#`, which browsers don't send to servers.
-- **The server holds** encrypted events, an ID per family and per phone, and hashes of each phone's access token and of invitation and recovery codes. Like any server it also sees network addresses and when and how much each phone sent. It cannot work out a pass number, a name or a count from any of that, and neither can anyone who copies its database.
+- **The server holds** encrypted events and encrypted photos, an ID per family, per phone and per photo, and hashes of each phone's access token and of invitation and recovery codes. Like any server it also sees network addresses and when and how much each phone sent. It cannot work out a pass number, a name or a count, or see a photo, from any of that, and neither can anyone who copies its database.
 - **Whoever has an invitation or the recovery code can join** and see the passes. Invitations expire; the recovery code works until it is replaced or cancelled.
 - **If every phone is lost and there is no recovery code, the shared data is gone.** Nobody can recover it, which is the other side of the server not being able to read it.
 - **A family nobody has used for 18 months is deleted from the server.**
