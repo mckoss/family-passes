@@ -266,7 +266,7 @@ export function applyOp(state: FamilyState, op: Op, newId: () => string): Family
     }
     case 'device': {
       const known = own(state.deviceNames, op.dev);
-
+      if (known && known.at > op.at) return state;
       return { ...state, deviceNames: put(state.deviceNames, op.dev, { name: op.by, at: op.at }) };
     }
   }
