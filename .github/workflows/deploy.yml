@@ -28,7 +28,7 @@ jobs:
       - run: npm test
       - run: npm run build
         env:
-          # Project pages are served from https://<owner>.github.io/<repo>/
+          # Project pages are served from /<repo>/ (https://mckoss.com/wsf-pass-manager/)
           BASE_PATH: /${{ github.event.repository.name }}/
       # Only main is published (PRs and manual runs on other branches just test).
       - if: github.ref == 'refs/heads/main'

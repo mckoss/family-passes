@@ -4,7 +4,7 @@ An offline-first Progressive Web App for carrying Washington State Ferries multi
 
 No account, no ads, no tracking, no server. Passes are stored only in the browser on each device.
 
-**Live:** https://mckoss.github.io/wsf-pass-manager/ (once GitHub Pages is enabled; see [Deploying](#deploying))
+**Live:** https://mckoss.com/wsf-pass-manager/
 
 This is a personal tool and is not affiliated with Washington State Ferries or WSDOT.
 
