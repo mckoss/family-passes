@@ -149,7 +149,7 @@ export function exportFile(passes: Pass[], now: Date): ExportFile {
 export function parseExport(text: string): Pass[] {
   const data = parse(text);
   if (!isObj(data) || data.app !== EXPORT_APP || !Array.isArray(data.passes)) {
-    throw new Error('That file isn’t a Ferry Passes backup.');
+    throw new Error('That file isn’t a Family Passes backup.');
   }
   return readPasses(data.passes);
 }

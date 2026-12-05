@@ -131,6 +131,37 @@ body {
   margin-bottom: 3px;
 }
 
+.app-header .btn.small {
+  flex: none;
+  min-height: 44px;
+  white-space: nowrap;
+}
+
+/* On the narrowest phones the version goes under the name, so the name and the buttons all fit. */
+@media (max-width: 374px) {
+  .app-header {
+    gap: 4px;
+  }
+
+  .brand {
+    display: grid;
+    grid-template-columns: auto auto;
+    column-gap: 6px;
+    font-size: 16px;
+    line-height: 1.15;
+  }
+
+  .brand img {
+    grid-row: span 2;
+    align-self: center;
+  }
+
+  .version {
+    align-self: start;
+    margin-bottom: 0;
+  }
+}
+
 .icon-btn {
   display: inline-grid;
   place-items: center;
@@ -1066,6 +1097,7 @@ dialog .family-sync {
 .phone-meta {
   color: var(--muted);
   font-size: 13.5px;
+  text-wrap: balance; /* a date isn't left split over two lines */
 }
 
 .chip.here {
@@ -1113,7 +1145,8 @@ dialog .family-sync {
   border-radius: 10px;
   background: var(--surface-2);
   font: 600 15px / 1.45 ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-  text-align: center;
+  /* One long word: it breaks wherever the line ends, not only after its hyphens. */
+  word-break: break-all;
   overflow-wrap: anywhere;
   user-select: all;
 }
@@ -1183,6 +1216,5 @@ dialog .family-sync {
 
   html.print-recovery .recovery-code {
     border: 1px solid #999;
-    text-align: left;
   }
 }

@@ -468,7 +468,9 @@ export function initFamilyUi(deps: FamilyUiDeps): FamilyUi {
 
   $('family-invite').addEventListener('click', () => inviteFrom($('family-invite'), $('family-invite-status')));
   $('invite-new').addEventListener('click', () => inviteFrom($('invite-new'), inviteStatus));
-  inviteDialog.addEventListener('close', stopInvite);
+  inviteDialog.addEventListener('close', () => {
+    if (!inviteDialog.open) stopInvite();
+  });
 
   async function copyInvite(): Promise<void> {
     if (!invite) return;
@@ -577,7 +579,10 @@ export function initFamilyUi(deps: FamilyUiDeps): FamilyUi {
     // Not while the answer is on its way: the invitation may already be used up.
     if (isBusy(joinYes)) e.preventDefault();
   });
-  confirmDialog.addEventListener('close', () => (joining = null));
+  confirmDialog.addEventListener('close', () => {
+    // The event comes a moment after the dialog closed: by then it may be open again for another link.
+    if (!confirmDialog.open) joining = null;
+  });
   $('join-copy').addEventListener('click', async () => {
     if (!joining) return;
     const copied = await copyText(joining.link);
@@ -683,6 +688,7 @@ export function initFamilyUi(deps: FamilyUiDeps): FamilyUi {
     recoveryDialog.close();
   });
   recoveryDialog.addEventListener('close', () => {
+    if (recoveryDialog.open) return;
     if (shown) {
       // The browser closed it anyway (a second Esc, or no support for closedby): it comes straight back.
       recoveryDialog.showModal();

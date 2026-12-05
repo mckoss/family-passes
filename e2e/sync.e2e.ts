@@ -230,7 +230,7 @@ test.describe('two phones', () => {
   test('a damaged link is refused with a message', async ({ page }) => {
     await freshApp(page);
     await page.goto('./#sync=1.1.1~Mike~garbage');
-    await expect(page.locator('#toast')).toContainText('damaged or isn’t a Ferry Passes code');
+    await expect(page.locator('#toast')).toContainText('damaged or isn’t a Family Passes code');
     expect(await storedPasses(page)).toHaveLength(0);
   });
 

@@ -45,6 +45,8 @@ export async function shownSyncLink(page: Page): Promise<string> {
 export async function fakeCamera(context: BrowserContext, text: string): Promise<void> {
   const dataUrl = await QRCode.toDataURL(text, { width: 420, margin: 4, errorCorrectionLevel: 'L' });
   await context.addInitScript((src: string) => {
+    // A blank page (about:blank, or one a test fills in itself) has no camera to replace.
+    if (!navigator.mediaDevices) return;
     navigator.mediaDevices.getUserMedia = async () => {
       const c = document.createElement('canvas');
       c.width = 640;
@@ -210,7 +212,8 @@ export async function walletFile(
 export async function openFamily(page: Page): Promise<void> {
   const dialog = page.locator('#family-dialog');
   if (await dialog.isVisible()) return;
-  if (await page.locator('#back').isVisible()) await page.click('#back');
+  // Going by the address rather than by what is on screen: the view changes a moment after it.
+  if (new URL(page.url()).hash.startsWith('#/pass/')) await page.click('#back');
   // The status line when the phone is in a family, the button when it isn't.
   await page.locator('#family-status:visible, #family-open:visible').click();
   await expect(dialog).toBeVisible();

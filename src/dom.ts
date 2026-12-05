@@ -37,9 +37,24 @@ export async function copyText(text: string): Promise<boolean> {
 // ---------- notifications ----------
 
 const toastEl = $('toast');
+const toastHome = toastEl.parentElement!;
 const hasPopover = typeof toastEl.showPopover === 'function';
 if (!hasPopover) toastEl.removeAttribute('popover');
 let toastTimer = 0;
+
+/** The modal dialog on top, if one is open. */
+const topModal = (): HTMLDialogElement | undefined =>
+  [...document.querySelectorAll<HTMLDialogElement>('dialog[open]')].filter((d) => d.matches(':modal')).at(-1);
+
+/**
+ * Everything outside an open modal dialog is inert, a toast drawn above it included: a tap on it
+ * would go through to the backdrop and could close the dialog. So while a dialog is open the toast
+ * lives inside it, where its buttons work.
+ */
+function placeToast(): void {
+  const parent = topModal() ?? toastHome;
+  if (toastEl.parentElement !== parent) parent.append(toastEl);
+}
 
 export function hideToast(): void {
   clearTimeout(toastTimer);
@@ -61,7 +76,7 @@ export function announce(message: string): void {
     doc.ariaNotify(message);
     return;
   }
-  const modal = [...document.querySelectorAll<HTMLDialogElement>('dialog[open]')].filter((d) => d.matches(':modal')).at(-1);
+  const modal = topModal();
   if (!modal) {
     $('announcer').textContent = message;
     return;
@@ -90,6 +105,7 @@ export function toast(message: string, opts: { action?: string; onAction?: () =>
     hideToast();
     opts.onAction?.();
   };
+  placeToast();
   if (hasPopover) toastEl.showPopover();
   else toastEl.classList.add('open');
   announce(opts.action ? `${message} Actions available.` : message);
@@ -105,7 +121,7 @@ export function toast(message: string, opts: { action?: string; onAction?: () =>
 
 $('toast-close').addEventListener('click', hideToast);
 
-/** Toasts sit under a modal dialog where they can't be reached, so one is never left behind it. */
+/** A toast outside a modal dialog can't be reached while it is open, so one is never left behind it. */
 export function openModal(dialog: HTMLDialogElement): void {
   hideToast();
   dialog.returnValue = '';

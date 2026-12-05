@@ -1,13 +1,15 @@
 import { expect, test } from '@playwright/test';
-import { CAR, failOnPageErrors, freshApp, passScreenshot, remaining, scanShownCode, WALK, walletFile } from './helpers';
+import { CAR, failOnErrorsOrCsp, freshApp, passScreenshot, remaining, scanShownCode, WALK, walletFile } from './helpers';
 import { makeZip } from '../src/zipfixture';
 
 test.beforeEach(async ({ page }) => {
   await freshApp(page);
 });
 
-test('a screenshot of a pass fills in the number, name, rides and expiration', async ({ page }, testInfo) => {
-  const check = failOnPageErrors(page);
+test('a screenshot of a pass fills in the number, name, rides and expiration', async ({ page, context }, testInfo) => {
+  // Reading an image runs WebAssembly in a worker: none of it may trip the Content-Security-Policy.
+  const check = await failOnErrorsOrCsp(context);
+  await page.reload(); // so the page is watched from its first script
   const shot = await passScreenshot(page, testInfo, 'car.png', {
     number: CAR,
     title: 'Mu-Cl Vehicle U22&#39;<br>20 Ride',
@@ -77,8 +79,9 @@ test('an image with no pass in it says so and changes nothing', async ({ page },
   await expect(page.locator('#f-number')).toHaveValue('');
 });
 
-test('an Apple Wallet file fills in the whole form', async ({ page }) => {
-  const check = failOnPageErrors(page);
+test('an Apple Wallet file fills in the whole form', async ({ page, context }) => {
+  const check = await failOnErrorsOrCsp(context);
+  await page.reload(); // so the page is watched from its first script
   await page.click('#add-open');
   await page.setInputFiles(
     '#image-file',

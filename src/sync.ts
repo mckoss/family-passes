@@ -129,7 +129,7 @@ const int36 = (s: string): number => (/^[0-9a-z]+$/.test(s) ? parseInt(s, 36) : 
 const int10 = (s: string): number => (/^\d+$/.test(s) ? Number(s) : NaN);
 
 function need(ok: boolean): asserts ok {
-  if (!ok) throw new SyncError('That code is damaged or isn’t a Ferry Passes code.');
+  if (!ok) throw new SyncError('That code is damaged or isn’t a Family Passes code.');
 }
 
 function decodePass(text: string, names: string[], now: Date, newId: () => string): Pass {
@@ -173,13 +173,13 @@ export function decodeSync(payload: string, now: Date, newId: () => string): Syn
   const parts = payload.split('~');
   need(parts.length >= 3);
   const [version, index, count] = parts[0].split('.').map(int10);
-  if (version > SYNC_VERSION) throw new SyncError('That code comes from a newer version of Ferry Passes. Update this phone’s app and try again.');
+  if (version > SYNC_VERSION) throw new SyncError('That code comes from a newer version of Family Passes. Update this phone’s app and try again.');
   need(version === SYNC_VERSION && index >= 1 && count >= index);
   try {
     const names = parts[1].split('-').map((n) => dec(n).slice(0, 40));
     return { sender: names[0], index, count, passes: parts.slice(2).map((p) => decodePass(p, names, now, newId)) };
   } catch (err) {
     if (err instanceof SyncError) throw err;
-    throw new SyncError('That code is damaged or isn’t a Ferry Passes code.'); // malformed percent-encoding
+    throw new SyncError('That code is damaged or isn’t a Family Passes code.'); // malformed percent-encoding
   }
 }

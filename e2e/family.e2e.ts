@@ -89,6 +89,9 @@ test('starting a family asks for a name, and an invited phone joins by link and 
   await mike.fill('#name-input', 'Mike');
   await mike.keyboard.press('Enter');
   await expect(mike.locator('#toast')).toContainText('Family started');
+  // The message can be dismissed without the dialog under it going too.
+  await mike.click('#toast-close');
+  await expect(mike.locator('#toast')).toBeHidden();
   await expect(mike.locator('#family-active')).toBeVisible();
   await expect(mike.locator('#family-phones .phone-name')).toHaveText(['Mike']);
   await expect(mike.locator('#family-sync-text')).toHaveText('Up to date · synced just now');
@@ -168,7 +171,8 @@ test('rides, new passes and deletions reach the other phone', async ({ page: mik
   await mike.locator('#pass-switch a', { hasText: 'Car' }).click();
   await mike.click('#edit');
   await mike.click('#pass-delete');
-  await expect(mike.locator('#delete-dialog')).toContainText('It will be removed from every phone in the family.');
+  await expect(mike.locator('#delete-family')).toBeVisible();
+  await expect(mike.locator('#delete-family')).toHaveText('It will be removed from every phone in the family.');
   await mike.click('#delete-dialog button[value="delete"]');
   await expect(passNames(mike)).toHaveText(['Walk-ons']);
   await synced(mike);
@@ -473,13 +477,14 @@ test('a ride used offline waits, and reaches the family when the phone is back o
   await openFamily(debbie);
   await expect(debbie.locator('#family-sync-text')).toContainText('1 change waiting — will send when online');
   await expect(debbie.locator('#family-phones-error')).toContainText('Couldn’t reach the server.');
-  await expect(debbie.locator('#family-phones-retry')).toBeVisible();
+  await debbie.click('#family-phones-retry');
+  await expect(debbie.locator('#family-phones-error')).toContainText('Couldn’t reach the server.');
   await debbie.click('#family-invite');
   await expect(debbie.locator('#family-invite-status')).toHaveText('Couldn’t reach the server.');
   await expect(debbie.locator('#invite-dialog')).toBeHidden();
 
+  // Back online, the phone syncs by itself, and the list fills in without being asked.
   await debbie.context().setOffline(false);
-  await debbie.click('#family-phones-retry');
   await expect(debbie.locator('#family-phones-error')).toBeHidden();
   await expect(debbie.locator('#family-phones .phone-name')).toHaveText(['Mike', 'Debbie']);
   await synced(debbie);
@@ -516,7 +521,8 @@ test('leaving a family keeps the passes on the phone', async ({ page: mike, brow
   await debbie.locator('.pass-card').click();
   await debbie.click('#edit');
   await debbie.click('#pass-delete');
-  await expect(debbie.locator('#delete-dialog')).not.toContainText('every phone in the family');
+  await expect(debbie.locator('#delete-dialog')).toBeVisible();
+  await expect(debbie.locator('#delete-family')).toBeHidden();
   await debbie.click('#delete-dialog button[value="delete"]');
   await expect(debbie.locator('#empty')).toBeVisible();
 
