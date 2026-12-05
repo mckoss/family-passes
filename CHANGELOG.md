@@ -2,6 +2,10 @@
 
 All notable changes are listed here. The app follows [Semantic Versioning](https://semver.org/).
 
+## 0.2.1
+
+- A pass's QR code no longer ends up partly under the header when the page scrolls back to it, which could happen on phones set to larger text.
+
 ## 0.2.0
 
 - Share passes between phones. "Sync with another phone" shows a QR code with this phone's current passes and their ride history; the other phone scans it with its camera, or opens a link sent by message.

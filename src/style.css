@@ -50,6 +50,11 @@ body {
   margin: 0;
 }
 
+/* Anything scrolled into view (focus, a link target) stops below the sticky header, not under it. */
+html {
+  scroll-padding-top: calc(max(8px, env(safe-area-inset-top)) + 60px);
+}
+
 body {
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   font-size: 16px;
