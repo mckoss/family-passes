@@ -20,8 +20,10 @@ This is the contract between `server/` and `src/family/`. Change both together.
 
 ### Links
 
-- Invite: `<app origin>/#join=<family key>.<invite code>`
-- Recovery: `<app origin>/#recover=<family key>.<recovery code>`
+- Invite: `<app address>#join=<family key>.<invite code>`
+- Recovery: `<app address>#recover=<family key>.<recovery code>`
+
+The app address is where the app is served, `https://family-passes.mckoss.com/app/`. The landing page at `/` passes a `#join=`, `#recover=` or `#sync=` link on to the app, so a link without `app/` still works.
 
 The part after `#` is never sent to a server. The same `<family key>.<code>` text is what a QR code carries (as the full link) and what a person can type or paste.
 
