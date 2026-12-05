@@ -3,7 +3,8 @@ import { defineConfig, devices } from '@playwright/test';
 // End-to-end tests run against a production build served by the real server (server/main.ts), laid
 // out as in production: the landing page at /, the app at /app/ and the API at /api. So the
 // service worker, the Content-Security-Policy and the family sync are all what users get.
-const PORT = 4175;
+// E2E_PORT lets two checkouts run the tests at the same time.
+const PORT = Number(process.env.E2E_PORT) || 4175;
 const ORIGIN = `http://localhost:${PORT}`;
 
 export default defineConfig({
