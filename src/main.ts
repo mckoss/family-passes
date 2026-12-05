@@ -4,6 +4,7 @@ import { $, copyText, dialogOpen, h, openModal, toast } from './dom';
 import { FAMILY_STORAGE_KEY, FamilyEngine, parseFamilyLink } from './family/engine';
 import { initFamilyUi, type FamilyUi } from './familyui';
 import { formatDate, formatWhen } from './format';
+import { initLockUi } from './lockui';
 import { readText } from './ocr';
 import { parsePassText, type ParsedPass } from './parsepass';
 import {
@@ -108,15 +109,18 @@ let engineCount = 0;
 
 /**
  * The family engine, reading its state from storage. A new one is started when another tab changes
- * that state, and the one before goes quiet: whatever it was in the middle of saves nothing and
- * draws nothing, so the two can't write over each other. Anything it didn't finish is found again
- * by the next sync.
+ * that state, and the one before goes quiet: whatever it was in the middle of saves nothing, draws
+ * nothing and sends nothing more, so the two can't write over each other. Anything it didn't finish
+ * is found again by the next sync.
  */
 function startEngine(): FamilyEngine {
   const mine = ++engineCount;
   const live = () => mine === engineCount;
   return new FamilyEngine({
-    fetch: window.fetch.bind(window),
+    // An engine that has been replaced sends nothing more. Its passes may have changed under it:
+    // after the phone was erased in another tab the list is empty, and sent on to the family that
+    // would read as every pass deleted.
+    fetch: (input, init) => (live() ? window.fetch(input, init) : Promise.reject(new TypeError('This engine has been replaced'))),
     storage: {
       getItem: (key) => localStorage.getItem(key),
       setItem: (key, value) => {
@@ -150,6 +154,7 @@ function adoptStorage(familyToo: boolean): void {
   passes = sortPasses(loadPasses());
   settings = loadSettings();
   if (familyToo) engine = startEngine();
+  pinLock.adoptStorage(); // the PIN may have been set, changed or turned off there
   render();
   family?.changed();
 }
@@ -180,6 +185,13 @@ function go(hash: string): void {
 let shownId: string | null = null;
 
 function render(): void {
+  if (pinLock.locked()) {
+    // Behind the PIN lock nothing is drawn (unlocking draws it all again), the pass's name is not
+    // in the title, and the screen is not kept on.
+    document.title = 'Family Passes';
+    void syncWakeLock();
+    return;
+  }
   const p = currentPass();
   if (p?.id !== shownId) riders = 1;
   shownId = p?.id ?? null;
@@ -418,7 +430,7 @@ type Sentinel = { release(): Promise<void>; released: boolean };
 let wakeLock: Sentinel | null = null;
 
 async function syncWakeLock(): Promise<void> {
-  const want = !!currentPass() && document.visibilityState === 'visible';
+  const want = !!currentPass() && document.visibilityState === 'visible' && !pinLock.locked();
   const api = (navigator as Navigator & { wakeLock?: { request(type: 'screen'): Promise<Sentinel> } }).wakeLock;
   if (!api) return;
   try {
@@ -1150,6 +1162,15 @@ function polyfillLightDismiss(): void {
 $('app-version').textContent = `v${__APP_VERSION__}`;
 $('app-version').title = `Family Passes version ${__APP_VERSION__}`;
 
+// First, so that with a PIN set the app is locked before anything below draws, asks or offers
+// anything, and so that on coming back into view it locks before anything is drawn again.
+const pinLock = initLockUi({
+  engine: () => engine,
+  render,
+  // No engine is the latest any more: whatever one is in the middle of, it saves and sends nothing (see startEngine).
+  silence: () => void engineCount++,
+  appUrl: familyAppUrl,
+});
 bindPassView();
 bindPassDialog();
 bindSettings();
@@ -1185,5 +1206,9 @@ window.addEventListener('pageshow', (e) => {
 });
 setupPwa();
 render();
-if (!settings.user) askName();
+// Straight away, unless the app is locked: then once the PIN has been given. A link the app was
+// opened with waits the same way (its text is out of the address at once, as ever).
+whenClear(() => {
+  if (!settings.user) askName();
+});
 if (!takeSyncHash()) takeFamilyHash();
