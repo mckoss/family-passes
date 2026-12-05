@@ -1,14 +1,13 @@
 {
-  "name": "wsf-pass-manager",
+  "name": "family-passes",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.4.0",
   "type": "module",
-  "description": "Offline-first PWA for presenting and tracking Washington State Ferries multi-ride passes.",
+  "description": "Family Passes: an offline-first PWA for sharing Washington State Ferries multi-ride passes across a family's phones, with an encrypted sync server.",
   "license": "Apache-2.0",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build -c vite.landing.config.ts && vite build",
-    "preview": "vite preview",
     "test": "TZ=UTC vitest run",
     "typecheck": "tsc --noEmit && tsc --noEmit -p server && tsc --noEmit -p integration && tsc --noEmit -p e2e",
     "e2e": "playwright test",
