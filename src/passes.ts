@@ -42,6 +42,8 @@ export interface Pass {
   createdAt: number;
   /** When the details above were last edited, on any phone (ms). */
   editedAt: number;
+  /** The name of the person who added the pass, if known. */
+  addedBy?: string;
 }
 
 /** What the add/edit form collects. `remaining` becomes a 'set' event when it differs. */
@@ -130,7 +132,7 @@ function cleanFields(f: PassFields): Omit<PassFields, 'remaining'> {
 }
 
 export function createPass(fields: PassFields, now: Date, id: string, by: string): Pass {
-  const p: Pass = { id, ...cleanFields(fields), events: [], createdAt: now.getTime(), editedAt: now.getTime() };
+  const p: Pass = { id, ...cleanFields(fields), events: [], createdAt: now.getTime(), editedAt: now.getTime(), ...(by ? { addedBy: by } : {}) };
   const left = clampCount(fields.remaining);
   return left === p.total ? p : addEvent(p, 'set', left, now, by);
 }
@@ -170,9 +172,25 @@ export function canUndo(p: Pass): boolean {
 
 // ---------- merging two phones' copies ----------
 
+/** When a pass was first added, and by whom. */
+export type Origin = Pick<Pass, 'createdAt' | 'addedBy'>;
+
+/**
+ * The origin of a pass held as two copies: the earlier `createdAt`, with the name from that copy,
+ * or from the other one if that copy has none.
+ */
+export function firstAdded(a: Origin, b: Origin): Required<Origin> {
+  const [first, other] = b.createdAt < a.createdAt ? [b, a] : [a, b];
+  let addedBy = first.addedBy || other.addedBy || '';
+  // Added at the same moment under two names: every phone has to settle on the same one.
+  if (a.createdAt === b.createdAt && a.addedBy && b.addedBy && b.addedBy < a.addedBy) addedBy = b.addedBy;
+  return { createdAt: first.createdAt, addedBy };
+}
+
 /**
  * Merge another copy of the same pass into this one. Events are combined (an event undone on
- * either side stays undone), and the details come from whichever copy was edited last.
+ * either side stays undone), the details come from whichever copy was edited last, and the pass
+ * counts as added when, and by whom, it was first added on either phone.
  */
 export function mergePass(local: Pass, incoming: Pass): { pass: Pass; changed: boolean } {
   const byKey = new Map(local.events.map((e) => [eventKey(e), e]));
@@ -191,6 +209,11 @@ export function mergePass(local: Pass, incoming: Pass): { pass: Pass; changed: b
   if (incoming.editedAt > local.editedAt) {
     const { kind, name, total, expires, order, editedAt } = incoming;
     pass = { ...pass, kind, name, total, expires, order, editedAt };
+    changed = true;
+  }
+  const { createdAt, addedBy } = firstAdded(local, incoming);
+  if (createdAt !== local.createdAt || addedBy !== (local.addedBy ?? '')) {
+    pass = { ...pass, createdAt, ...(addedBy ? { addedBy } : {}) };
     changed = true;
   }
   return { pass, changed };
@@ -234,6 +257,16 @@ export function isIsoDate(s: string): boolean {
   if (!m) return false;
   const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
   return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3];
+}
+
+/**
+ * The day a pass was bought, as YYYY-MM-DD, read from its WSF order number: those start with the
+ * purchase date, as in `20261023-12345678`. Null when the order number doesn't start with a date.
+ */
+export function purchaseDay(order: string): string | null {
+  const m = /^(\d{4})(\d{2})(\d{2})-/.exec(order);
+  const day = m && `${m[1]}-${m[2]}-${m[3]}`;
+  return day && isIsoDate(day) ? day : null;
 }
 
 /** A Date's calendar day in its local time zone, as YYYY-MM-DD. */

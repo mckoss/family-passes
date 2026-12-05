@@ -1,9 +1,10 @@
 import { defineConfig, devices } from '@playwright/test';
 
-// End-to-end tests run against a production build served under the same base path as GitHub Pages,
-// so service-worker, manifest and asset-path behavior match what users get.
-const BASE_PATH = '/wsf-pass-manager/';
+// End-to-end tests run against a production build served by the real server (server/main.ts), laid
+// out as in production: the landing page at /, the app at /app/ and the API at /api. So the
+// service worker, the Content-Security-Policy and the family sync are all what users get.
 const PORT = 4175;
+const ORIGIN = `http://localhost:${PORT}`;
 
 export default defineConfig({
   testDir: 'e2e',
@@ -14,18 +15,27 @@ export default defineConfig({
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : 'list',
   timeout: 30_000,
   use: {
-    baseURL: `http://localhost:${PORT}${BASE_PATH}`,
+    baseURL: `${ORIGIN}/app/`,
     // Most tests don't want the service worker in the way; the offline tests opt back in.
     serviceWorkers: 'block',
-    trace: 'retain-on-failure',
+    trace: 'off',
   },
   // The app is used on a phone, so that is what the tests drive.
   projects: [{ name: 'phone', use: { ...devices['Pixel 7'] } }],
   webServer: {
-    // Separate outDir so this never clobbers the deploy build in dist/.
-    command: `npx vite build --outDir dist-e2e && npx vite preview --outDir dist-e2e --port ${PORT} --strictPort`,
-    env: { BASE_PATH },
-    url: `http://localhost:${PORT}${BASE_PATH}`,
+    // A separate build directory, so this never clobbers the deploy build in dist/, and a database
+    // in memory that is gone when the run ends.
+    command: 'npx vite build -c vite.landing.config.ts && npx vite build && node server/main.ts',
+    env: {
+      OUT_DIR: 'dist-e2e',
+      STATIC_DIR: 'dist-e2e',
+      DATA_DIR: ':memory:',
+      PORT: String(PORT),
+      // Every test phone comes from this one address: the per-address limits would stop them.
+      RATE_LIMIT_REQUESTS: '100000',
+      RATE_LIMIT_JOINS: '100000',
+    },
+    url: `${ORIGIN}/app/`,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
   },

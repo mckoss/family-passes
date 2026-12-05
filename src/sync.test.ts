@@ -32,7 +32,7 @@ const walkOn = (): Pass =>
   useRides(createPass(fields({ kind: 'passenger', name: 'Walk-ons', number: '9876543210987654321098', total: 10, remaining: 10, expires: null, order: '' }), T0, 'walk', 'Mike'), 3, at(90), 'Debbie');
 
 /** What matters on the receiving phone: everything except the local id and when it arrived. */
-const content = ({ id: _id, createdAt: _c, ...rest }: Pass) => rest;
+const content = ({ id: _id, createdAt: _c, addedBy: _a, ...rest }: Pass) => rest;
 
 describe('sync codes', () => {
   it('round-trips passes with their whole history', () => {

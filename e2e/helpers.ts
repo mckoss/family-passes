@@ -45,6 +45,8 @@ export async function shownSyncLink(page: Page): Promise<string> {
 export async function fakeCamera(context: BrowserContext, text: string): Promise<void> {
   const dataUrl = await QRCode.toDataURL(text, { width: 420, margin: 4, errorCorrectionLevel: 'L' });
   await context.addInitScript((src: string) => {
+    // A blank page (about:blank, or one a test fills in itself) has no camera to replace.
+    if (!navigator.mediaDevices) return;
     navigator.mediaDevices.getUserMedia = async () => {
       const c = document.createElement('canvas');
       c.width = 640;
@@ -74,6 +76,38 @@ export function failOnPageErrors(page: Page): () => void {
   });
   return () => expect(errors, 'page errors').toEqual([]);
 }
+
+/**
+ * Fail the test on uncaught page errors, console errors and anything the server's
+ * Content-Security-Policy blocked, in every page of `context`. Call it before the first page
+ * loads; call what it returns at the end of the test. `allow` lists console errors the test brings about on purpose (the browser
+ * logs one for every request that fails or is refused).
+ */
+export async function failOnErrorsOrCsp(context: BrowserContext, allow: RegExp[] = []): Promise<() => void> {
+  const errors: string[] = [];
+  const violations: string[] = [];
+  context.on('weberror', (e) => errors.push(e.error().message));
+  context.on('console', (m) => {
+    if (m.type() === 'error' && !allow.some((ok) => ok.test(m.text()))) errors.push(m.text());
+  });
+  // Kept on the test's side, so that a reload doesn't lose what the page before it reported.
+  await context.exposeFunction('__cspViolation', (text: string) => violations.push(text));
+  await context.addInitScript(() => {
+    document.addEventListener('securitypolicyviolation', (e) => {
+      const report = (window as unknown as { __cspViolation(text: string): void }).__cspViolation;
+      report(`${e.violatedDirective} blocked ${e.blockedURI || 'inline code'} (${e.sourceFile ?? ''}:${e.lineNumber})`);
+    });
+  });
+  return () => {
+    expect(violations, 'Content-Security-Policy violations').toEqual([]);
+    expect(errors, 'page errors').toEqual([]);
+  };
+}
+
+/** Console errors the browser logs when a request fails because the phone is offline. */
+export const OFFLINE_ERRORS = [/ERR_INTERNET_DISCONNECTED/, /Failed to load resource/];
+/** The console error for a request the server refused, by HTTP status. */
+export const refused = (status: number): RegExp => new RegExp(`the server responded with a status of ${status}`);
 
 export interface NewPass {
   number: string;
@@ -171,3 +205,84 @@ export async function walletFile(
   return { name, mimeType: 'application/vnd.apple.pkpass', buffer };
 }
 
+
+// ---------- family ----------
+
+/** Open the Family dialog, from wherever the app is. */
+export async function openFamily(page: Page): Promise<void> {
+  const dialog = page.locator('#family-dialog');
+  if (await dialog.isVisible()) return;
+  // Going by the address rather than by what is on screen: the view changes a moment after it.
+  if (new URL(page.url()).hash.startsWith('#/pass/')) await page.click('#back');
+  // The status line when the phone is in a family, the button when it isn't.
+  await page.locator('#family-status:visible, #family-open:visible').click();
+  await expect(dialog).toBeVisible();
+}
+
+export async function closeFamily(page: Page): Promise<void> {
+  await page.click('#family-dialog button:has-text("Done")');
+  await expect(page.locator('#family-dialog')).toBeHidden();
+}
+
+/** Start a family on a phone that isn't in one. Leaves the Family dialog open. */
+export async function startFamily(page: Page): Promise<void> {
+  await openFamily(page);
+  await page.click('#family-start');
+  await expect(page.locator('#toast')).toContainText('Family started');
+  await expect(page.locator('#family-active')).toBeVisible();
+}
+
+/**
+ * Tap “Sync now” and wait for the sync to finish. It sends everything this phone has changed and
+ * fetches everything the server has, so after it on one phone and then the other, the second has
+ * what the first did. Leaves the Family dialog open.
+ */
+export async function syncNow(page: Page): Promise<void> {
+  await openFamily(page);
+  const button = page.locator('#family-sync-now');
+  await button.click();
+  await expect(button).not.toHaveAttribute('aria-disabled', 'true');
+  await expect(page.locator('#family-sync-text')).toContainText('Up to date');
+}
+
+/** Sync, then go back to the list of passes. */
+export async function synced(page: Page): Promise<void> {
+  await syncNow(page);
+  await closeFamily(page);
+}
+
+/** Make an invitation and read its link off the QR code, as the other phone's camera would. */
+export async function inviteLink(page: Page): Promise<string> {
+  await openFamily(page);
+  await page.click('#family-invite');
+  await expect(page.locator('#invite-dialog')).toBeVisible();
+  const link = decodePng(await page.locator('#invite-qr').screenshot());
+  expect(link, 'invitation code should scan').toMatch(/\/app\/#join=[\w-]{43}\.[\w-]{22}$/);
+  await page.click('#invite-dialog button:has-text("Done")');
+  await closeFamily(page);
+  return link!;
+}
+
+/** Open a family link, agree to join, and close the Family dialog that follows. */
+export async function joinWith(page: Page, link: string, toast = 'You’ve joined the family.'): Promise<void> {
+  await page.goto(link);
+  await expect(page.locator('#join-confirm')).toBeVisible();
+  await page.click('#join-yes');
+  await expect(page.locator('#toast')).toContainText(toast);
+  await expect(page.locator('#family-active')).toBeVisible();
+  await closeFamily(page);
+}
+
+/** A second phone, opened as `user` and joined to `first`'s family. `init` is as for `otherPhone`. */
+export async function familyPhone(
+  first: Page,
+  browser: Browser,
+  testInfo: TestInfo,
+  user: string,
+  init?: (context: BrowserContext) => Promise<void>,
+): Promise<Page> {
+  const link = await inviteLink(first);
+  const page = await otherPhone(browser, testInfo, user, init);
+  await joinWith(page, link);
+  return page;
+}

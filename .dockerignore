@@ -1,0 +1,9 @@
+.git
+node_modules
+dist
+dist-e2e
+test-results
+playwright-report
+data
+public/ocr
+server/*.test.ts

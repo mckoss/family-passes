@@ -3,8 +3,10 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
-// GitHub Pages serves project sites from /<repo>/; the deploy workflow sets BASE_PATH.
-const base = process.env.BASE_PATH || '/';
+// The site has two parts: a landing page at / (vite.landing.config.ts) and this app at /app/.
+// `npm run build` puts the landing page in dist/ and the app in dist/app/, and the server serves dist/.
+const base = process.env.BASE_PATH || '/app/';
+const outRoot = process.env.OUT_DIR || 'dist';
 
 // Single source of truth for the app version (semver): package.json.
 const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string };
@@ -43,6 +45,12 @@ export default defineConfig({
   },
   build: {
     target: 'es2022',
+    outDir: `${outRoot}/app`,
+    emptyOutDir: true,
+  },
+  server: {
+    // In development the API is the real server, run beside vite with `npm start`.
+    proxy: { '/api': 'http://localhost:8080' },
   },
   plugins: [
     ocrAssets(),
@@ -51,10 +59,10 @@ export default defineConfig({
       injectRegister: false,
       includeManifestIcons: false, // already matched by globPatterns
       manifest: {
-        name: 'WSF Pass Manager',
-        short_name: 'Ferry Passes',
+        name: 'Family Passes',
+        short_name: 'Family Passes',
         description:
-          'Show your Washington State Ferries multi-ride passes at the kiosk and keep count of the rides left. Works offline; your passes stay on your device.',
+          'Keep the family’s ferry passes on everyone’s phone: show the code at the kiosk and count the rides left, together. Works offline; what is shared online is encrypted on your phones.',
         theme_color: '#00694e',
         background_color: '#f4f6f5',
         display: 'standalone',

@@ -2,6 +2,20 @@
 
 All notable changes are listed here. The app follows [Semantic Versioning](https://semver.org/).
 
+## 0.4.0
+
+The app is now **Family Passes**, at https://family-passes.mckoss.com/.
+
+- **Family sync.** Start a family on one phone and invite the others with a QR code or a link. Passes, rides left and the history then stay the same on every phone by themselves, and catch up after a phone has been offline. A pass added on one phone appears on the others; a pass deleted on one leaves the others.
+- **Encrypted.** What a family shares is encrypted on the phones with a family key that never reaches the server. The server stores only encrypted data and cannot read pass numbers, names or counts. There are still no accounts or logins.
+- **Linked phones.** See the family's phones, and remove one that was lost or replaced.
+- **Recovery code.** A code to keep somewhere safe, for getting back in when the family's only phone is lost.
+- **Who added a pass.** A pass's history starts with who added it, and shows the purchase date when the order number gives it.
+- **A landing page** at the site's address explains the app, how to install it on an iPhone or Android phone, how to start a family, and what the server can and cannot see. The app itself is at `/app/`.
+- **New icon:** three faces over a ticket.
+- **Moving from WSF Pass Manager:** save a backup in the old app and restore it here. See the README.
+- The site moved from GitHub Pages to a small server on Railway, which deploys `main` after the tests pass.
+
 ## 0.3.0
 
 - Add a pass from WSF's "Add to Apple Wallet" download. Choose the `.pkpass` file in the add form and the pass number, type, name, rides, expiration date and order number are filled in from it. This is more exact than a screenshot, needs nothing downloaded first, and works offline.

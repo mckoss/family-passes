@@ -88,5 +88,5 @@ test('a file that is not a backup is refused', async ({ page }, testInfo) => {
   (await import('node:fs')).writeFileSync(path, '{"hello":"world"}');
   await page.click('#settings-open');
   await page.setInputFiles('#backup-file', path);
-  await expect(page.locator('#toast')).toContainText('isn’t a Ferry Passes backup');
+  await expect(page.locator('#toast')).toContainText('isn’t a Family Passes backup');
 });

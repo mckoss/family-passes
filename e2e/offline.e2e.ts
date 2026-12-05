@@ -17,7 +17,7 @@ test('the app is installable', async ({ page }) => {
   await page.goto('./');
   const href = await page.locator('link[rel="manifest"]').getAttribute('href');
   const manifest = await (await page.request.get(new URL(href!, page.url()).href)).json();
-  expect(manifest).toMatchObject({ name: 'WSF Pass Manager', short_name: 'Ferry Passes', display: 'standalone' });
+  expect(manifest).toMatchObject({ name: 'Family Passes', short_name: 'Family Passes', display: 'standalone' });
   expect(manifest.icons.map((i: { sizes: string }) => i.sizes)).toEqual(expect.arrayContaining(['192x192', '512x512']));
 });
 

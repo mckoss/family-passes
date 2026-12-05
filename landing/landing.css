@@ -1,0 +1,760 @@
+/* Landing page for Family Passes. The tokens are the app's (src/style.css), so both read as one product. */
+
+:root {
+  --bg: #f4f6f5;
+  --surface: #ffffff;
+  --surface-2: #edf1ef;
+  --border: #d9dfdc;
+  --text: #14191a;
+  --muted: #586460;
+  --accent: #00694e;
+  --accent-hover: #00553f;
+  --accent-text: #ffffff;
+  --accent-soft: #dff1ea;
+  --radius: 14px;
+  --shadow: 0 1px 2px rgb(16 24 40 / 6%), 0 1px 3px rgb(16 24 40 / 8%);
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0e1312;
+    --surface: #171d1b;
+    --surface-2: #202826;
+    --border: #2d3835;
+    --text: #e7ecea;
+    --muted: #9aa8a3;
+    --accent: #3fc79f;
+    --accent-hover: #63d6b3;
+    --accent-text: #04241a;
+    --accent-soft: #173a30;
+    --shadow: none;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+/* Links to a section stop below the sticky bar, not under it. */
+html {
+  scroll-padding-top: calc(env(safe-area-inset-top, 0px) + 4.5rem);
+  -webkit-text-size-adjust: 100%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  line-height: 1.55;
+  background: var(--bg);
+  color: var(--text);
+  overflow-wrap: break-word;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+h1,
+h2,
+h3 {
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+h1 {
+  font-size: clamp(2rem, 1.45rem + 2.8vw, 3.25rem);
+  letter-spacing: -0.02em;
+}
+
+h1:focus {
+  outline: none;
+}
+
+h2 {
+  font-size: clamp(1.5rem, 1.25rem + 1.2vw, 2.125rem);
+  letter-spacing: -0.01em;
+}
+
+h3 {
+  font-size: 1.0625rem;
+}
+
+p,
+li {
+  max-inline-size: 65ch;
+  text-wrap: pretty;
+}
+
+a {
+  color: var(--accent);
+  text-underline-offset: 0.16em;
+}
+
+a:hover {
+  color: var(--accent-hover);
+}
+
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+img,
+svg {
+  max-inline-size: 100%;
+}
+
+code {
+  font-size: 0.95em;
+}
+
+.wrap {
+  max-inline-size: 66rem;
+  margin-inline: auto;
+  padding-inline: max(1.125rem, env(safe-area-inset-left)) max(1.125rem, env(safe-area-inset-right));
+}
+
+.skip {
+  position: absolute;
+  inset-block-start: 0.5rem;
+  inset-inline-start: 0.5rem;
+  z-index: 20;
+  padding: 0.625rem 1rem;
+  border-radius: 0.5rem;
+  background: var(--surface);
+  font-weight: 600;
+}
+
+.skip:not(:focus) {
+  inline-size: 1px;
+  block-size: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.defs {
+  position: absolute;
+}
+
+/* ---------- buttons (the app's .btn) ---------- */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 2.875rem;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: 600;
+  text-decoration: none;
+  touch-action: manipulation;
+}
+
+.btn:hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+  color: var(--accent-text);
+}
+
+.btn.small {
+  min-block-size: 2.75rem;
+  padding: 0.3125rem 0.75rem;
+  font-size: 0.9375rem;
+  white-space: nowrap;
+}
+
+.btn.big {
+  min-block-size: 3.5rem;
+  padding-inline: 1.75rem;
+  font-size: 1.125rem;
+}
+
+/* ---------- top bar ---------- */
+
+.top {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 10;
+  padding-block-start: env(safe-area-inset-top, 0px);
+  background: var(--surface);
+  border-block-end: 1px solid var(--border);
+}
+
+.top .wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-block-size: 3.5rem;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-block-size: 2.75rem;
+  margin-inline-end: auto;
+  color: var(--text);
+  font-size: 1.0625rem;
+  font-weight: 650;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.brand img {
+  flex: none;
+}
+
+nav a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 2.75rem;
+}
+
+.top nav {
+  display: none;
+}
+
+.top nav a {
+  padding-inline: 0.625rem;
+  border-radius: 0.5rem;
+  color: var(--text);
+  font-size: 0.9375rem;
+  text-decoration: none;
+}
+
+.top nav a:hover {
+  background: var(--surface-2);
+}
+
+@media (min-width: 56em) {
+  .top nav {
+    display: flex;
+    margin-inline-end: 0.5rem;
+  }
+}
+
+/* ---------- sections ---------- */
+
+section {
+  padding-block: clamp(2.75rem, 2rem + 4vw, 4.75rem);
+}
+
+.band {
+  background: var(--surface);
+  border-block: 1px solid var(--border);
+}
+
+.soft {
+  background: var(--accent-soft);
+}
+
+.lede {
+  margin-block-start: 0.875rem;
+  max-inline-size: 58ch;
+  color: var(--muted);
+  font-size: 1.125rem;
+}
+
+.hero .wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2.5rem 3rem;
+}
+
+.hero-text {
+  flex: 1 1 24rem;
+}
+
+.hero-art {
+  flex: 1 1 15rem;
+  display: flex;
+  justify-content: center;
+}
+
+.hero-art svg {
+  inline-size: min(100%, 25rem);
+}
+
+.cta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.5rem;
+  margin-block-start: 1.75rem;
+}
+
+.more {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 2.75rem;
+  font-weight: 600;
+}
+
+.ticks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem 1.5rem;
+  margin: 1.25rem 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+}
+
+.ticks li::before {
+  content: '';
+  display: inline-block;
+  inline-size: 0.4em;
+  block-size: 0.75em;
+  margin-inline: 0.2em 0.6em;
+  border: solid var(--accent);
+  border-width: 0 2px 2px 0;
+  rotate: 45deg;
+}
+
+/* ---------- cards ---------- */
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: 1rem;
+  margin: 2rem 0 0;
+  padding: 0;
+  list-style: none;
+  container-type: inline-size;
+}
+
+.grid.two {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+}
+
+.card,
+.box {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.band .card,
+.band .box {
+  background: var(--bg);
+  box-shadow: none;
+}
+
+.card {
+  max-inline-size: none;
+  padding: 1.25rem;
+}
+
+.card p,
+.card ul {
+  margin-block-start: 0.5rem;
+}
+
+.features p {
+  color: var(--muted);
+}
+
+/* Only where the grid has at least two columns; a span in a one-column grid would add a stray one. */
+@container (min-width: 35rem) {
+  .grid:not(.two) > .wide {
+    grid-column: span 2;
+  }
+}
+
+@container (min-width: 39rem) {
+  .two > .wide {
+    grid-column: span 2;
+  }
+}
+
+.ico {
+  display: grid;
+  place-items: center;
+  inline-size: 3rem;
+  block-size: 3rem;
+  margin-block-end: 0.875rem;
+  border-radius: 0.75rem;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.ico svg,
+.glyph {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.glyph {
+  vertical-align: -0.25em;
+}
+
+.glyph.dots {
+  fill: currentColor;
+  stroke: none;
+}
+
+.plain {
+  display: grid;
+  gap: 0.625rem;
+  margin: 0;
+  padding-inline-start: 1.125rem;
+}
+
+.plain li::marker {
+  color: var(--accent);
+}
+
+/* ---------- numbered steps ---------- */
+
+.steps {
+  display: grid;
+  gap: 0.875rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.steps > li {
+  display: grid;
+  grid-template-columns: 2rem 1fr;
+  gap: 0.75rem;
+  counter-increment: step;
+}
+
+.steps > li::before {
+  content: counter(step);
+  content: counter(step) / '';
+  display: grid;
+  place-items: center;
+  block-size: 2rem;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+.steps p {
+  padding-block-start: 0.2rem;
+}
+
+.steps.roomy {
+  gap: 1.25rem;
+}
+
+.note,
+.after {
+  margin-block-start: 1rem;
+  color: var(--muted);
+}
+
+.note {
+  font-size: 0.9375rem;
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  align-items: start;
+  gap: 1rem;
+  margin-block: 2rem 1.5rem;
+}
+
+.split {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2rem 3rem;
+}
+
+.lede + .split {
+  margin-block-start: 2rem;
+}
+
+.split .steps,
+.intro {
+  flex: 1 1 22rem;
+}
+
+.invite {
+  flex: 0 1 20rem;
+  margin-inline: auto;
+}
+
+/* ---------- disclosures ---------- */
+
+summary {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-block-size: 3.25rem;
+  padding: 0.75rem 1.125rem;
+  border-radius: var(--radius);
+  font-weight: 650;
+  list-style: none;
+  cursor: pointer;
+}
+
+summary::-webkit-details-marker {
+  display: none;
+}
+
+summary::before {
+  content: '';
+  flex: none;
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  margin-inline: 0.125rem;
+  border: solid var(--accent);
+  border-width: 0 2px 2px 0;
+  rotate: -45deg;
+}
+
+details[open] > summary::before {
+  rotate: 45deg;
+}
+
+.sub {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.body {
+  padding: 0.25rem 1.125rem 1.25rem;
+}
+
+.body > :first-child {
+  margin-block-start: 0;
+}
+
+.qa {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  align-items: start;
+  gap: 0.625rem 1rem;
+  margin-block-start: 2rem;
+}
+
+.know,
+.tech {
+  margin-block-start: 1rem;
+}
+
+/* Heading beside the list where there is room, above it where there is not. */
+.know {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 2rem;
+}
+
+.know h3 {
+  flex: 0 0 10rem;
+}
+
+.know ul {
+  flex: 1 1 24rem;
+  margin: 0;
+}
+
+/* Opening and closing slides where the browser can do it; elsewhere it is instant. */
+details::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+}
+
+details:not([open])::details-content {
+  block-size: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  details::details-content {
+    transition:
+      block-size 0.25s ease-in-out,
+      content-visibility 0.25s allow-discrete;
+  }
+
+  summary::before {
+    transition: rotate 0.2s;
+  }
+}
+
+/* ---------- illustrations ---------- */
+
+.art {
+  display: block;
+  block-size: auto;
+}
+
+.c-surface {
+  fill: var(--surface);
+}
+
+.c-soft {
+  fill: var(--accent-soft);
+}
+
+.c-accent {
+  fill: var(--accent);
+}
+
+.c-on {
+  fill: var(--accent-text);
+}
+
+.c-text {
+  fill: var(--text);
+}
+
+.c-muted {
+  fill: var(--muted);
+}
+
+.c-line {
+  fill: var(--border);
+}
+
+.l-line,
+.l-muted,
+.l-accent,
+.l-on,
+.lock {
+  fill: none;
+  stroke: var(--border);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.l-muted {
+  stroke: var(--muted);
+}
+
+.l-accent {
+  stroke: var(--accent);
+}
+
+.l-on {
+  stroke: var(--accent-text);
+}
+
+.lock {
+  fill: var(--surface);
+  stroke: var(--text);
+  stroke-width: 1.75;
+}
+
+.dash {
+  stroke-dasharray: 1 6;
+}
+
+/* The card behind a code stays white in both themes, as a real one must. */
+.code {
+  fill: #fff;
+  stroke: var(--border);
+}
+
+.phone {
+  fill: var(--bg);
+  stroke: var(--text);
+  stroke-width: 3;
+}
+
+.phone.back,
+.server {
+  fill: var(--surface-2);
+  stroke: var(--muted);
+  stroke-width: 2;
+}
+
+.phone.thin {
+  stroke-width: 2;
+}
+
+.flow {
+  flex: 1 1 22rem;
+  max-inline-size: 34rem;
+  margin: 0 auto;
+  text-align: center;
+}
+
+.flow svg {
+  inline-size: 100%;
+}
+
+.flow figcaption {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.5rem;
+  margin-block-start: 0.5rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+  line-height: 1.35;
+  text-wrap: balance;
+}
+
+.flow b {
+  display: block;
+  color: var(--text);
+}
+
+.flow .keyline {
+  margin: 1rem auto 0;
+  text-wrap: balance;
+  color: var(--text);
+  font-size: 0.9375rem;
+}
+
+/* ---------- footer ---------- */
+
+footer {
+  padding-block: 2rem max(2rem, env(safe-area-inset-bottom));
+  background: var(--surface);
+  border-block-start: 1px solid var(--border);
+  color: var(--muted);
+}
+
+footer .wrap {
+  display: grid;
+  gap: 0.5rem;
+}
+
+footer nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+}
+
+.version,
+.fine {
+  font-size: 0.875rem;
+}
+
+.version {
+  color: var(--muted);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}

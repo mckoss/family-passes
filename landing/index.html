@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="text-scale" content="scale" />
+    <title>Family Passes — share your family’s ferry passes</title>
+    <meta name="description" content="A free app that keeps your family’s Washington State Ferries multi-ride passes on everyone’s phone. Show the QR code at the kiosk and see how many rides are left. No account, works offline, and the server cannot read your passes." />
+    <meta name="theme-color" content="#00694e" />
+    <link rel="canonical" href="https://family-passes.mckoss.com/" />
+    <link rel="icon" href="/app/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/app/icons/apple-touch-icon.png" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://family-passes.mckoss.com/" />
+    <meta property="og:site_name" content="Family Passes" />
+    <meta property="og:title" content="Family Passes — share your family’s ferry passes" />
+    <meta property="og:description" content="Your family’s ferry passes on everyone’s phone, with the rides left kept in step. Free, no account, works offline." />
+    <link rel="stylesheet" href="./landing.css" />
+    <script type="module" src="./landing.ts"></script>
+  </head>
+  <body>
+    <a class="skip" href="#top">Skip to the main content</a>
+
+    <!-- Shared drawing for the illustrations: a made-up code pattern, not a real QR code. -->
+    <svg class="defs" width="0" height="0" aria-hidden="true">
+      <symbol id="qr" viewBox="0 0 21 21"><path d="M0 0h7v1h-7zM8 0h2v1h-2zM11 0h1v1h-1zM14 0h7v1h-7zM0 1h1v1h-1zM6 1h1v1h-1zM8 1h2v1h-2zM11 1h2v1h-2zM14 1h1v1h-1zM20 1h1v1h-1zM0 2h1v1h-1zM2 2h3v1h-3zM6 2h1v1h-1zM8 2h3v1h-3zM12 2h1v1h-1zM14 2h1v1h-1zM16 2h3v1h-3zM20 2h1v1h-1zM0 3h1v1h-1zM2 3h3v1h-3zM6 3h1v1h-1zM8 3h1v1h-1zM12 3h1v1h-1zM14 3h1v1h-1zM16 3h3v1h-3zM20 3h1v1h-1zM0 4h1v1h-1zM2 4h3v1h-3zM6 4h1v1h-1zM9 4h1v1h-1zM11 4h2v1h-2zM14 4h1v1h-1zM16 4h3v1h-3zM20 4h1v1h-1zM0 5h1v1h-1zM6 5h1v1h-1zM8 5h2v1h-2zM11 5h1v1h-1zM14 5h1v1h-1zM20 5h1v1h-1zM0 6h7v1h-7zM8 6h1v1h-1zM10 6h1v1h-1zM12 6h1v1h-1zM14 6h7v1h-7zM9 7h1v1h-1zM11 7h2v1h-2zM0 8h1v1h-1zM2 8h2v1h-2zM5 8h3v1h-3zM10 8h1v1h-1zM15 8h1v1h-1zM17 8h2v1h-2zM20 8h1v1h-1zM1 9h1v1h-1zM7 9h1v1h-1zM11 9h1v1h-1zM16 9h1v1h-1zM0 10h2v1h-2zM3 10h6v1h-6zM10 10h3v1h-3zM14 10h2v1h-2zM20 10h1v1h-1zM0 11h2v1h-2zM4 11h2v1h-2zM7 11h2v1h-2zM11 11h4v1h-4zM0 12h1v1h-1zM5 12h4v1h-4zM10 12h11v1h-11zM10 13h5v1h-5zM17 13h1v1h-1zM19 13h2v1h-2zM0 14h7v1h-7zM8 14h2v1h-2zM11 14h2v1h-2zM15 14h1v1h-1zM17 14h1v1h-1zM0 15h1v1h-1zM6 15h1v1h-1zM9 15h3v1h-3zM15 15h2v1h-2zM0 16h1v1h-1zM2 16h3v1h-3zM6 16h1v1h-1zM10 16h1v1h-1zM12 16h5v1h-5zM19 16h1v1h-1zM0 17h1v1h-1zM2 17h3v1h-3zM6 17h1v1h-1zM10 17h5v1h-5zM0 18h1v1h-1zM2 18h3v1h-3zM6 18h1v1h-1zM8 18h1v1h-1zM14 18h1v1h-1zM16 18h1v1h-1zM19 18h2v1h-2zM0 19h1v1h-1zM6 19h1v1h-1zM10 19h3v1h-3zM15 19h1v1h-1zM19 19h1v1h-1zM0 20h7v1h-7zM8 20h2v1h-2zM14 20h1v1h-1zM17 20h4v1h-4z" /></symbol>
+    </svg>
+
+    <header class="top">
+      <div class="wrap">
+        <a class="brand" href="#top">
+          <img src="./img/logo.svg" alt="" width="28" height="28" />
+          Family Passes
+        </a>
+        <nav aria-label="On this page">
+          <a href="#what">What it does</a>
+          <a href="#install">Install</a>
+          <a href="#family">Share with family</a>
+          <a href="#privacy">Privacy</a>
+          <a href="#questions">Questions</a>
+        </nav>
+        <a class="btn primary small" href="/app/">Open the app</a>
+      </div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="wrap">
+          <div class="hero-text">
+            <h1 id="top" tabindex="-1">Your family’s ferry passes, on every phone</h1>
+            <p class="lede">Family Passes keeps your Washington State Ferries multi-ride passes on each phone in the family. Anyone can show the code at the kiosk, and everyone sees the same number of rides left.</p>
+            <p class="cta">
+              <a class="btn primary big" href="/app/">Open the app</a>
+              <a class="more" href="#install">How to install it</a>
+            </p>
+            <ul class="ticks" role="list">
+              <li>Free</li>
+              <li>No account</li>
+              <li>Works offline</li>
+            </ul>
+          </div>
+          <div class="hero-art">
+            <svg class="art" viewBox="0 0 424 470" width="424" height="470" role="img" aria-label="Two phones showing the same pass. It is named Car, has a QR code, and shows 14 of 20 rides left.">
+              <g transform="translate(262 86) rotate(8)">
+                <rect class="phone back" width="150" height="300" rx="24" />
+                <rect class="code" x="27" y="40" width="96" height="96" rx="10" />
+                <use href="#qr" x="37" y="50" width="76" height="76" fill="#14191a" />
+                <text class="c-text" x="75" y="164" text-anchor="middle" font-size="15" font-weight="700">Car</text>
+                <text class="c-muted" x="75" y="184" text-anchor="middle" font-size="10.5"><tspan class="c-accent" font-weight="700">14</tspan> of 20 rides left</text>
+                <rect class="c-accent" x="25" y="198" width="100" height="28" rx="8" />
+                <text class="c-on" x="75" y="216" text-anchor="middle" font-size="10.5" font-weight="600">Use 1 ride</text>
+              </g>
+              <g transform="translate(18 14)">
+                <rect class="phone" width="230" height="440" rx="34" />
+                <rect class="c-line" x="95" y="13" width="40" height="6" rx="3" />
+                <image href="./img/logo.svg" x="20" y="32" width="24" height="24" />
+                <text class="c-text" x="52" y="49" font-size="14" font-weight="650">Family Passes</text>
+                <g class="c-text"><circle cx="208" cy="37" r="2" /><circle cx="208" cy="44" r="2" /><circle cx="208" cy="51" r="2" /></g>
+                <path class="l-line" d="M2 66h226" />
+                <rect class="code" x="35" y="82" width="160" height="170" rx="14" />
+                <use href="#qr" x="52" y="94" width="126" height="126" fill="#14191a" />
+                <text x="115" y="240" text-anchor="middle" font-size="10.5" letter-spacing="1" fill="#586460">0000 1111 2222</text>
+                <text class="c-text" x="115" y="285" text-anchor="middle" font-size="22" font-weight="700">Car</text>
+                <text class="c-muted" x="115" y="312" text-anchor="middle" font-size="15"><tspan class="c-accent" font-size="20" font-weight="700">14</tspan> of 20 rides left</text>
+                <rect class="c-accent" x="27" y="330" width="176" height="46" rx="12" />
+                <text class="c-on" x="115" y="358.5" text-anchor="middle" font-size="16" font-weight="600">Use 1 ride</text>
+                <text class="c-muted" x="27" y="405" font-size="12">Debbie used 1 ride</text>
+                <text class="c-muted" x="203" y="405" text-anchor="end" font-size="12">Today</text>
+              </g>
+            </svg>
+          </div>
+        </div>
+      </section>
+
+      <section id="what" class="band">
+        <div class="wrap">
+          <h2>What it does</h2>
+          <ul class="grid features" role="list">
+            <li class="card">
+              <span class="ico"><svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM19 14h1M14 19v1M18 18h2v2h-2z" /></svg></span>
+              <h3>Shows the code at the kiosk</h3>
+              <p>Open a pass and hold its QR code up to the scanner at the ferry kiosk.</p>
+            </li>
+            <li class="card">
+              <span class="ico"><svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><circle cx="12" cy="12" r="9" opacity=".3" /><path d="M12 3a9 9 0 1 1-9 9" /><text x="12" y="15.2" text-anchor="middle" font-size="8.5" font-weight="700" fill="currentColor" stroke="none">14</text></svg></span>
+              <h3>Counts the rides left</h3>
+              <p>Tap “Use 1 ride” each time you travel. Each pass shows how many rides are left, and who used one and when.</p>
+            </li>
+            <li class="card">
+              <span class="ico"><svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><circle cx="7.5" cy="9" r="4.5" /><circle cx="16.5" cy="9" r="4.5" /><circle class="c-soft" cx="12" cy="15.5" r="4" /></svg></span>
+              <h3>Keeps the family in step</h3>
+              <p>Link your family’s phones once. After that, passes, ride counts and the history show up on everyone’s phone on their own.</p>
+            </li>
+            <li class="card">
+              <span class="ico"><svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M2.5 9.5a13.5 13.5 0 0 1 19 0M6 13a8.5 8.5 0 0 1 12 0M9.5 16.5a3.6 3.6 0 0 1 5 0M12 20h.01M4 3l16 18" /></svg></span>
+              <h3>Works with no signal</h3>
+              <p>Once it is installed, the app opens and shows your codes even with no signal on the dock. Changes catch up when the phone is back online.</p>
+            </li>
+            <li class="card wide">
+              <span class="ico"><svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M13 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-7M8 11h5M8 15h7M19 2v6M16 5h6" /></svg></span>
+              <h3>Adding a pass is quick</h3>
+              <p>Paste the pass number, choose a screenshot of the pass, or choose the Apple Wallet file that Washington State Ferries gives you. The app fills in the details for you to check.</p>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="install">
+        <div class="wrap">
+          <h2>Install it on your phone</h2>
+          <p class="lede">Family Passes is a web page that you add to your home screen. After that it opens like any other app. There is nothing to get from an app store.</p>
+          <div class="pair" id="platforms">
+            <details class="box" id="ios" open>
+              <summary>iPhone or iPad <span class="sub">in Safari</span></summary>
+              <div class="body">
+                <ol class="steps" role="list">
+                  <li><p>Open <a href="/app/">the app</a> in Safari.</p></li>
+                  <li><p>Tap the Share button <svg class="glyph" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 15V3M8 7l4-4 4 4M8 11H6.5A1.5 1.5 0 0 0 5 12.5v7A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-7a1.5 1.5 0 0 0-1.5-1.5H16" /></svg> (the square with an arrow pointing up).</p></li>
+                  <li><p>Scroll down and tap “Add to Home&nbsp;Screen”.</p></li>
+                  <li><p>Tap “Add”.</p></li>
+                </ol>
+                <p class="note">This also works from Chrome on an iPhone: tap Share, then “Add to Home&nbsp;Screen”.</p>
+              </div>
+            </details>
+            <details class="box" id="android" open>
+              <summary>Android <span class="sub">in Chrome</span></summary>
+              <div class="body">
+                <ol class="steps" role="list">
+                  <li><p>Open <a href="/app/">the app</a> in Chrome.</p></li>
+                  <li><p>Tap the menu <svg class="glyph dots" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="5" r="1.9" /><circle cx="12" cy="12" r="1.9" /><circle cx="12" cy="19" r="1.9" /></svg> (the three dots at the top right).</p></li>
+                  <li><p>Tap “Add to Home screen”. It may say “Install&nbsp;app” instead.</p></li>
+                  <li><p>Tap “Install”.</p></li>
+                </ol>
+                <p class="note">The app’s own menu also shows an “Install as an app” button when your phone offers it.</p>
+              </div>
+            </details>
+          </div>
+          <p class="after">After installing, open Family Passes from your home screen like any other app. It keeps working with no signal. On a computer there is nothing to install: it just works in the browser.</p>
+        </div>
+      </section>
+
+      <section id="family" class="band">
+        <div class="wrap">
+          <h2>Start a family and invite someone</h2>
+          <p class="lede">Link the phones once. After that they keep each other up to date.</p>
+          <div class="split">
+            <ol class="steps roomy" role="list">
+              <li><p>On the first phone, open the menu (the three dots) and choose “Family”, then “Start a family”. The app asks for your first name, so the others can see who used a ride.</p></li>
+              <li><p>Tap “Invite a phone”. The app shows a QR code and a link.</p></li>
+              <li><p>On the other phone, install the app first, using the <a href="#install">steps above</a>, and open it from the home screen. Choose “Family”, then “Join a family”, and scan the QR code. You can also send the link in a message instead, and paste it there.</p></li>
+              <li><p>That’s it. Passes, rides left and the history now appear on both phones, and they stay in step whenever a phone is online. Using a ride with no signal still works; it catches up later.</p></li>
+            </ol>
+            <svg class="art invite" viewBox="0 0 320 190" width="320" height="190" aria-hidden="true">
+              <rect class="phone" x="26" y="8" width="98" height="174" rx="16" />
+              <rect class="code" x="43" y="34" width="64" height="64" rx="7" />
+              <use href="#qr" x="49" y="40" width="52" height="52" fill="#14191a" />
+              <rect class="c-line" x="43" y="110" width="64" height="9" rx="4.5" />
+              <rect class="c-line" x="43" y="126" width="42" height="9" rx="4.5" />
+              <rect class="c-accent" x="43" y="146" width="64" height="18" rx="6" />
+              <path class="l-accent dash" d="M136 72h44" />
+              <path class="l-accent" d="M174 64l9 8-9 8" />
+              <rect class="phone" x="196" y="8" width="98" height="174" rx="16" />
+              <use href="#qr" x="221" y="42" width="48" height="48" class="c-muted" opacity=".45" />
+              <path class="l-accent" stroke-width="3.5" d="M212 46V33h13M265 33h13v13M278 86v13h-13M225 99h-13V86" />
+              <circle class="c-accent" cx="245" cy="140" r="15" />
+              <path class="l-on" stroke-width="3" d="M238 140.5l5 5 9-10" />
+            </svg>
+          </div>
+          <div class="grid two">
+            <div class="card">
+              <h3>Worth knowing</h3>
+              <ul class="plain">
+                <li>Each invitation works once, and for 15&nbsp;minutes. Make a new one for each phone.</li>
+                <li>On an iPhone, a link tapped in a message opens in Safari, not in the app on the home screen. That is why step&nbsp;3 joins from inside the app.</li>
+                <li>Any phone in the family can invite another.</li>
+                <li>A family can have up to 20&nbsp;phones.</li>
+                <li>“Linked phones” shows every phone in the family. You can remove one there, such as a lost or old phone.</li>
+              </ul>
+            </div>
+            <div class="card">
+              <h3>Create a recovery code</h3>
+              <p>Choose “Family”, then “Recovery code”, then “Create a recovery code”. Keep it somewhere safe: print it, or save it in a password manager.</p>
+              <p>It is how you get back in if you lose or replace your only phone. Anyone who has it can join your family, so keep it private.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="privacy" class="soft">
+        <div class="wrap">
+          <div class="split">
+            <div class="intro">
+              <h2>Your passes stay private</h2>
+              <p class="lede">Only your family’s phones can read your passes. The server that keeps the phones in step cannot.</p>
+            </div>
+            <figure class="flow card">
+            <svg class="art" viewBox="0 0 320 96" width="320" height="96" aria-hidden="true">
+              <path class="l-accent dash" d="M53 30Q160 -12 267 30" />
+              <circle class="c-surface" cx="160" cy="9" r="12" />
+              <g class="l-accent"><circle cx="154" cy="9" r="4" /><path d="M158 9h10M165 9v4" /></g>
+              <rect class="phone thin" x="38" y="36" width="30" height="52" rx="6" />
+              <rect class="c-accent" x="44" y="46" width="18" height="12" rx="2" />
+              <path class="l-muted" d="M45 66h16M45 72h10" />
+              <rect class="phone thin" x="252" y="36" width="30" height="52" rx="6" />
+              <rect class="c-accent" x="258" y="46" width="18" height="12" rx="2" />
+              <path class="l-muted" d="M259 66h16M259 72h10" />
+              <rect class="server" x="126" y="40" width="68" height="44" rx="8" />
+              <g class="c-muted">
+                <rect x="135" y="49" width="7" height="7" opacity=".8" /><rect x="146" y="49" width="7" height="7" opacity=".35" /><rect x="157" y="49" width="7" height="7" opacity=".6" /><rect x="168" y="49" width="7" height="7" opacity=".25" /><rect x="179" y="49" width="7" height="7" opacity=".7" />
+                <rect x="135" y="59" width="7" height="7" opacity=".3" /><rect x="146" y="59" width="7" height="7" opacity=".75" /><rect x="157" y="59" width="7" height="7" opacity=".25" /><rect x="168" y="59" width="7" height="7" opacity=".65" /><rect x="179" y="59" width="7" height="7" opacity=".4" />
+                <rect x="135" y="69" width="7" height="7" opacity=".6" /><rect x="146" y="69" width="7" height="7" opacity=".3" /><rect x="157" y="69" width="7" height="7" opacity=".8" /><rect x="168" y="69" width="7" height="7" opacity=".35" /><rect x="179" y="69" width="7" height="7" opacity=".55" />
+              </g>
+              <path class="l-muted dash" d="M74 62h46M200 62h46" />
+              <g class="lock"><rect x="91" y="59" width="12" height="9" rx="2" /><path d="M94 59v-3a3 3 0 0 1 6 0v3" /><rect x="217" y="59" width="12" height="9" rx="2" /><path d="M220 59v-3a3 3 0 0 1 6 0v3" /></g>
+            </svg>
+            <figcaption>
+              <span><b>Your phone</b> locks your passes</span>
+              <span><b>The server</b> holds only scrambled data</span>
+              <span><b>A family phone</b> unlocks them</span>
+            </figcaption>
+              <p class="keyline">The key goes straight from phone to phone. The server never gets it.</p>
+            </figure>
+          </div>
+
+          <div class="grid two">
+            <div class="card">
+              <h3>Locked on your phone first</h3>
+              <p>Your pass numbers, names, ride counts and history are locked (encrypted) on your phone before anything is sent.</p>
+            </div>
+            <div class="card">
+              <h3>The key stays with your family</h3>
+              <p>The key that unlocks them is called the family key. It is made on the first phone. It is only ever passed from phone to phone, inside the invitation QR code or link. It is never sent to the server.</p>
+            </div>
+            <div class="card">
+              <h3>The server only stores scrambled data</h3>
+              <p>Nobody who runs the server can read your pass numbers, your names, or how many rides you have. Neither can anybody who broke into it or got a copy of its database. The information to unlock it simply isn’t there.</p>
+            </div>
+            <div class="card">
+              <h3>No accounts, nothing to track</h3>
+              <p>The server collects no email address, phone number, password or name. There are no ads, no analytics, no tracking and no cookies.</p>
+            </div>
+            <div class="card wide">
+              <h3>A lost phone can be shut out</h3>
+              <p>Each phone gets its own separate access to the family’s data. So a lost or old phone can be removed under “Linked phones”, and it stops receiving anything new.</p>
+            </div>
+          </div>
+
+          <div class="card know">
+            <h3>Good to know</h3>
+            <ul class="plain">
+              <li>Treat an invitation link or QR code, and especially the recovery code, like a house key. Whoever has one can join your family and see your passes. Invitations expire after 15&nbsp;minutes and work once. The recovery code works until you replace or cancel it.</li>
+              <li>A phone you remove keeps the pass numbers it already had. Nothing can erase them from someone’s phone. So only share with people you’d hand the pass to anyway.</li>
+              <li>If every phone in the family is lost and there is no recovery code, the shared data cannot be recovered by anyone, including us. That is the price of the server not being able to read it.</li>
+              <li>Like any website, the server necessarily sees that some phone connected, when, from which internet address, and how much scrambled data it stored. It does not see what the data says or whose it is.</li>
+              <li>Passes also stay on each phone itself, so the app works with no connection. The app also has a backup file you can save.</li>
+              <li>A family that no phone has used for 18 months is deleted from the server. The passes on your phones stay where they are.</li>
+            </ul>
+          </div>
+
+          <details class="box tech">
+            <summary>How it works, technically</summary>
+            <div class="body">
+              <ul class="plain">
+                <li>The first phone generates a random 256-bit family key.</li>
+                <li>From that key, the phones derive two things with HKDF-SHA-256: a channel ID, which the server sees, and a separate AES-256-GCM content key, which the server never sees.</li>
+                <li>Every change is encrypted on the phone with the content key before it is uploaded.</li>
+                <li>The server stores encrypted blobs, plus SHA-256 hashes of each phone’s access token and of invitation and recovery codes. It never stores the codes themselves.</li>
+                <li>The family key travels only in the part of the link after the <code>#</code>, which browsers do not send to servers.</li>
+                <li>The <a href="https://github.com/mckoss/wsf-pass-manager">source code is public on GitHub</a>, and the protocol is documented there in <a href="https://github.com/mckoss/wsf-pass-manager/blob/main/docs/family-protocol.md">docs/family-protocol.md</a>.</li>
+              </ul>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <section id="questions" class="faq" aria-labelledby="questions-h">
+        <div class="wrap">
+          <h2 id="questions-h">Questions</h2>
+          <div class="qa">
+            <details class="box">
+              <summary>Does it cost anything?</summary>
+              <div class="body"><p>No. Family Passes is free.</p></div>
+            </details>
+            <details class="box">
+              <summary>Do I need an account?</summary>
+              <div class="body"><p>No. There is nothing to sign up for: no email address and no password.</p></div>
+            </details>
+            <details class="box">
+              <summary>What if I get a new phone?</summary>
+              <div class="body"><p>Invite it from another phone in the family. If there is no other phone, use your recovery code.</p></div>
+            </details>
+            <details class="box">
+              <summary>What if I lose my phone?</summary>
+              <div class="body"><p>On another phone in the family, open “Linked phones” and remove the lost one. It stops receiving anything new.</p></div>
+            </details>
+            <details class="box">
+              <summary>Can I use it by myself, without a family?</summary>
+              <div class="body"><p>Yes. Your passes then stay only on your phone.</p></div>
+            </details>
+            <details class="box">
+              <summary>Does it buy or refill passes?</summary>
+              <div class="body"><p>No. For that, the app links to the Washington State Ferries store. The app itself only shows the code and keeps count.</p></div>
+            </details>
+            <details class="box">
+              <summary>Does the count come from the ferry system?</summary>
+              <div class="body"><p>No. Washington State Ferries offers no way to look it up. The app counts when you tap “Use 1 ride”, so the family’s count is only as good as everyone tapping it.</p></div>
+            </details>
+            <details class="box">
+              <summary>Which passes work?</summary>
+              <div class="body"><p>Today, Washington State Ferries multi-ride passes that have a QR code.</p></div>
+            </details>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <p class="brand">
+          <img src="./img/logo.svg" alt="" width="28" height="28" />
+          Family Passes <span class="version">v%APP_VERSION%</span>
+        </p>
+        <nav aria-label="Footer">
+          <a href="/app/">Open the app</a>
+          <a href="#install">How to install it</a>
+          <a href="#privacy">Privacy</a>
+          <a href="https://github.com/mckoss/wsf-pass-manager">Source on GitHub</a>
+        </nav>
+        <p class="fine">Not affiliated with Washington State Ferries or WSDOT.</p>
+      </div>
+    </footer>
+  </body>
+</html>

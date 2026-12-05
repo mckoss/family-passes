@@ -131,6 +131,37 @@ body {
   margin-bottom: 3px;
 }
 
+.app-header .btn.small {
+  flex: none;
+  min-height: 44px;
+  white-space: nowrap;
+}
+
+/* On the narrowest phones the version goes under the name, so the name and the buttons all fit. */
+@media (max-width: 374px) {
+  .app-header {
+    gap: 4px;
+  }
+
+  .brand {
+    display: grid;
+    grid-template-columns: auto auto;
+    column-gap: 6px;
+    font-size: 16px;
+    line-height: 1.15;
+  }
+
+  .brand img {
+    grid-row: span 2;
+    align-self: center;
+  }
+
+  .version {
+    align-self: start;
+    margin-bottom: 0;
+  }
+}
+
 .icon-btn {
   display: inline-grid;
   place-items: center;
@@ -196,6 +227,29 @@ body {
   min-height: 38px;
   padding: 5px 12px;
   font-size: 14.5px;
+}
+
+/* Less wide than a full button, still tall enough for a thumb. */
+.btn.compact {
+  min-height: 44px;
+  padding: 6px 14px;
+  font-size: 14.5px;
+  flex: none;
+}
+
+/* Busy with something it started: it keeps the focus, and further taps do nothing. */
+.btn[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.text-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--accent);
+  font-weight: 600;
+  text-underline-offset: 3px;
 }
 
 .btn.big {
@@ -553,28 +607,37 @@ main {
   font-size: 16px;
 }
 
-.log {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+/* The rides, newest first, and under them the line that says how the pass got here. */
+.log-card {
+  margin-bottom: 6px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
 }
 
-.log li {
+.log {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.log li,
+.log-added {
   display: flex;
   justify-content: space-between;
   gap: 12px;
+  margin: 0;
   padding: 10px 14px;
   font-size: 14.5px;
 }
 
-.log li + li {
+.log li + li,
+.log:not([hidden]) + .log-added {
   border-top: 1px solid var(--border);
 }
 
-.log time {
+.log time,
+.log-added time {
   color: var(--muted);
   white-space: nowrap;
 }
@@ -849,6 +912,7 @@ dialog p {
   width: min(100%, 46dvh, 380px);
   margin: 0 auto 10px;
   padding: 4px;
+  overflow: hidden; /* the code's square corners stay inside the rounded card */
 }
 
 .pager {
@@ -907,6 +971,250 @@ dialog p {
   color: var(--muted);
 }
 
-.log .who {
+.log .who,
+.log-added .who {
   font-weight: 650;
+}
+
+/* ---------- family ---------- */
+
+/* One line above the passes: how the family's sharing stands. Opens the Family dialog. */
+.family-status {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  margin-bottom: 12px;
+  padding: 6px 10px 6px 14px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  color: var(--text);
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.family-status.warn {
+  background: var(--warn-bg);
+  color: var(--warn-text);
+}
+
+.family-status svg {
+  flex: none;
+}
+
+.family-status span {
+  flex: 1;
+  min-width: 0;
+}
+
+.family-status .chevron {
+  opacity: 0.6;
+}
+
+.family-notice,
+.inline-error {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 12px;
+  padding: 8px 8px 8px 14px;
+  border-radius: 12px;
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  font-size: 14.5px;
+  font-weight: 550;
+}
+
+.family-notice p,
+.inline-error p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.family-notice.stacked {
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 12px 14px;
+}
+
+dialog .family-sync {
+  margin: 0;
+  font-weight: 600;
+}
+
+.family-top .primary {
+  flex: 1;
+}
+
+#family-none .text-link {
+  margin-top: -10px;
+}
+
+.phone-list {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.phone-list:empty {
+  display: none;
+}
+
+.phone-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 62px;
+  padding: 8px 8px 8px 14px;
+}
+
+.phone-list li + li {
+  border-top: 1px solid var(--border);
+}
+
+.phone-main {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: 1px;
+  min-width: 0;
+}
+
+.phone-name {
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.phone-meta {
+  color: var(--muted);
+  font-size: 13.5px;
+  text-wrap: balance; /* a date isn't left split over two lines */
+}
+
+.chip.here {
+  flex: none;
+  margin: 0 6px 0 0;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.recovery-state {
+  margin: 8px 0 0;
+  font-weight: 600;
+}
+
+.family-leave {
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.invite-timer {
+  color: var(--muted);
+  font-size: 14.5px;
+}
+
+#invite-countdown {
+  color: var(--text);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.field-error {
+  color: var(--bad-text);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.field-error:empty {
+  display: none;
+}
+
+.recovery-code {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  font: 600 15px / 1.45 ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  /* One long word: it breaks wherever the line ends, not only after its hyphens. */
+  word-break: break-all;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.print-only {
+  display: none;
+}
+
+/* Printing the recovery code: that dialog alone, as a plain page, whatever the screen's colors. */
+@media print {
+  html.print-recovery {
+    --surface: #fff;
+    --surface-2: #fff;
+    --text: #000;
+    --muted: #333;
+    --border: #999;
+    color-scheme: light;
+  }
+
+  html.print-recovery body {
+    display: block;
+    min-height: 0;
+    background: #fff;
+  }
+
+  html.print-recovery body > :not(#recovery-dialog),
+  html.print-recovery .no-print,
+  html.print-recovery #recovery-title {
+    display: none !important;
+  }
+
+  html.print-recovery #recovery-dialog {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    overflow: visible;
+    background: #fff;
+    color: #000;
+    font-size: 12pt;
+  }
+
+  html.print-recovery #recovery-dialog::backdrop {
+    display: none;
+  }
+
+  html.print-recovery .print-only {
+    display: block;
+  }
+
+  html.print-recovery .print-title {
+    margin: 0 0 4pt;
+    font-size: 20pt;
+    font-weight: 700;
+  }
+
+  html.print-recovery #recovery-dialog .sync-card {
+    width: 7cm;
+    margin: 14pt 0;
+    border: 0;
+    box-shadow: none;
+  }
+
+  html.print-recovery .recovery-code {
+    border: 1px solid #999;
+  }
 }
