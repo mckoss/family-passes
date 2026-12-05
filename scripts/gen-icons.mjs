@@ -7,29 +7,58 @@ import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 
 const GREEN = '#00694e';
-// A small QR-like pattern on a 15×15 grid: three finder patterns and some data modules.
-const finders = [
-  [0, 0],
-  [8, 0],
-  [0, 8],
-];
-const data = [
-  [8, 8], [10, 8], [13, 8], [11, 9], [14, 9], [9, 10], [12, 10], [14, 10],
-  [8, 11], [10, 11], [11, 12], [13, 12], [8, 13], [12, 13], [14, 13], [9, 14], [10, 14], [13, 14],
-];
+const INK = '#0b3b2e'; // eyes and smiles
+const AMBER = '#ffbf3f';
+const CORAL = '#ff8566';
+const CREAM = '#ffe6c2';
 
-// A pass (white card with a code) riding on two waves.
-function svg({ rounded }) {
-  const f = finders
-    .map(([x, y]) => `M${x} ${y}h7v7h-7zM${x + 1} ${y + 1}v5h5v-5zM${x + 2} ${y + 2}h3v3h-3z`)
-    .join('');
-  const d = data.map(([x, y]) => `M${x} ${y}h1v1h-1z`).join('');
-  const wave = (y) => `M10 ${y}q5.5 -5 11 0t11 0t11 0t11 0`;
+const n = (v) => +v.toFixed(2);
+
+// A ticket: a rounded rectangle with a half-circle notch in the middle of each short side.
+function ticket(x, y, w, h, r, notch) {
+  const x1 = x + w;
+  const y1 = y + h;
+  const cy = y + h / 2;
+  return (
+    `M${n(x + r)} ${n(y)}H${n(x1 - r)}A${r} ${r} 0 0 1 ${n(x1)} ${n(y + r)}V${n(cy - notch)}` +
+    `A${notch} ${notch} 0 0 0 ${n(x1)} ${n(cy + notch)}V${n(y1 - r)}A${r} ${r} 0 0 1 ${n(x1 - r)} ${n(y1)}` +
+    `H${n(x + r)}A${r} ${r} 0 0 1 ${n(x)} ${n(y1 - r)}V${n(cy + notch)}` +
+    `A${notch} ${notch} 0 0 0 ${n(x)} ${n(cy - notch)}V${n(y + r)}A${r} ${r} 0 0 1 ${n(x + r)} ${n(y)}Z`
+  );
+}
+
+// A round face: two eyes and a smile. `dx` nudges the features sideways; `ring` outlines the head.
+function face(cx, cy, r, fill, { dx = 0, ring = false } = {}) {
+  const fx = cx + dx;
+  const ex = r * 0.36;
+  const ey = cy - r * 0.08;
+  const er = Math.max(r * 0.12, 0.9);
+  const sx = r * 0.4;
+  const sy = cy + r * 0.3;
+  const outline = ring ? ` stroke="${GREEN}" stroke-width="2.2"` : '';
+  return (
+    `<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(r)}" fill="${fill}"${outline}/>` +
+    `<circle cx="${n(fx - ex)}" cy="${n(ey)}" r="${n(er)}" fill="${INK}"/>` +
+    `<circle cx="${n(fx + ex)}" cy="${n(ey)}" r="${n(er)}" fill="${INK}"/>` +
+    `<path d="M${n(fx - sx)} ${n(sy)}Q${n(fx)} ${n(sy + r * 0.42)} ${n(fx + sx)} ${n(sy)}" fill="none" stroke="${INK}" stroke-width="${n(Math.max(r * 0.15, 1.1))}" stroke-linecap="round"/>`
+  );
+}
+
+// A family (two adults and a child) peeking over the pass they share.
+// `maskable` shrinks the art into the central 80% circle that every launcher mask keeps.
+function svg({ rounded, maskable = false }) {
+  const art =
+    face(18.5, 22, 11.5, AMBER, { dx: -0.8 }) +
+    face(46.5, 21.5, 11, CORAL, { dx: 0.8 }) +
+    face(32.5, 27.6, 8.8, CREAM, { ring: true }) +
+    '\n' +
+    `<path d="${ticket(7, 34, 50, 20.5, 4.5, 3.6)}" fill="#fff" stroke="${GREEN}" stroke-width="2.2"/>` +
+    // On the pass: a code block and two lines.
+    `<path d="M14 38.75h11v11h-11zM16.7 41.45v5.6h5.6v-5.6zM18.2 42.95h2.6v2.6h-2.6z" fill="${GREEN}" fill-rule="evenodd"/>` +
+    `<path d="M31 41.4h17.5M31 47.1h10.5" stroke="${GREEN}" stroke-width="3" stroke-linecap="round" opacity=".5"/>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
 <rect width="64" height="64" ${rounded ? 'rx="14"' : ''} fill="${GREEN}"/>
-<rect x="17" y="9" width="30" height="30" rx="4" fill="#fff"/>
-<g transform="translate(20 12) scale(1.6)" fill="${GREEN}" fill-rule="evenodd" shape-rendering="crispEdges"><path d="${f}"/><path d="${d}"/></g>
-<g fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"><path d="${wave(47)}"/><path d="${wave(54.5)}" opacity=".6"/></g>
+${maskable ? `<g transform="translate(32 32) scale(.8) translate(-32 -32)">${art}</g>` : art}
 </svg>
 `;
 }
@@ -37,19 +66,19 @@ function svg({ rounded }) {
 writeFileSync('public/favicon.svg', svg({ rounded: true }));
 
 const targets = [
-  ['public/icons/pwa-192.png', 192, true],
-  ['public/icons/pwa-512.png', 512, true],
-  ['public/icons/maskable-512.png', 512, false],
-  ['public/icons/apple-touch-icon.png', 180, false],
+  ['public/icons/pwa-192.png', 192, { rounded: true }],
+  ['public/icons/pwa-512.png', 512, { rounded: true }],
+  ['public/icons/maskable-512.png', 512, { rounded: false, maskable: true }],
+  ['public/icons/apple-touch-icon.png', 180, { rounded: false }],
 ];
 
 const browser = await chromium.launch();
 const page = await browser.newPage();
-for (const [file, size, rounded] of targets) {
+for (const [file, size, opts] of targets) {
   await page.setViewportSize({ width: size, height: size });
   await page.setContent(
     `<html><body style="margin:0;background:transparent">` +
-      svg({ rounded }).replace('<svg ', `<svg width="${size}" height="${size}" style="display:block" `) +
+      svg(opts).replace('<svg ', `<svg width="${size}" height="${size}" style="display:block" `) +
       `</body></html>`,
   );
   await page.screenshot({ path: file, omitBackground: true });

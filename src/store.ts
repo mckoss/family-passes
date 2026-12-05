@@ -26,9 +26,11 @@ export interface ExportFile {
 }
 
 type Json = Record<string, unknown>;
-const isObj = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v);
+/** A plain object, as opposed to an array, null or a primitive. */
+export const isObj = (v: unknown): v is Json => typeof v === 'object' && v !== null && !Array.isArray(v);
 const str = (v: unknown, fallback = ''): string => (typeof v === 'string' ? v : fallback);
-const time = (v: unknown, fallback = 0): number => (typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : fallback);
+/** A time in ms since the epoch, or `fallback` for anything that isn't a whole, non-negative number. */
+export const time = (v: unknown, fallback = 0): number => (typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 ? v : fallback);
 
 /** A person's name as stored: trimmed, single-spaced, at most 24 characters. */
 export function cleanUser(v: unknown): string {
@@ -57,6 +59,7 @@ export function readPass(v: unknown): Pass | null {
   const kind: PassKind = v.kind === 'vehicle' ? 'vehicle' : 'passenger';
   const expires = str(v.expires);
   const createdAt = time(v.createdAt);
+  const addedBy = cleanUser(v.addedBy);
   return {
     id,
     kind,
@@ -68,6 +71,7 @@ export function readPass(v: unknown): Pass | null {
     events: readEvents(v.events),
     createdAt,
     editedAt: time(v.editedAt, createdAt),
+    ...(addedBy ? { addedBy } : {}),
   };
 }
 
