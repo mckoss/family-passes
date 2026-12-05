@@ -2,6 +2,10 @@
 
 All notable changes are listed here. The app follows [Semantic Versioning](https://semver.org/).
 
+## 0.2.2
+
+- The README gives the app's real address, https://mckoss.com/wsf-pass-manager/.
+
 ## 0.2.1
 
 - A pass's QR code no longer ends up partly under the header when the page scrolls back to it, which could happen on phones set to larger text.
