@@ -203,7 +203,7 @@ describe('starting and joining a family', () => {
 
     const invite = await mike.engine.invite();
     expect(invite.link).toBe(`${APP}#join=${invite.payload}`);
-    expect(invite.expiresAt).toBe(clock + 15 * 60_000);
+    expect(invite.expiresAt).toBe(clock + 24 * 60 * 60_000);
     expect(parseFamilyLink(invite.link)).toEqual({ kind: 'join', payload: invite.payload });
 
     expect(await debbie.engine.join(invite.payload)).toBe('invite');
@@ -268,7 +268,7 @@ describe('starting and joining a family', () => {
     expect(refused).toMatchObject({ code: 'invalid_invite', message: 'That invitation has expired or was already used' });
     expect((await failure(sam.engine.join(`${newFamilyKey()}.${code}`))).code).toBe('not_found');
 
-    tick(16); // invitations last 15 minutes
+    tick(24 * 60 + 1); // invitations last 24 hours
     expect((await failure(sam.engine.join(payload))).code).toBe('invalid_invite');
     expect(sam.engine.status().state).toBe('none');
     expect(sam.storage.data.size).toBe(0);

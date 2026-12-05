@@ -197,7 +197,7 @@ function readStored(raw: string | null): Membership | 'removed' | null {
 const MAX_UPLOAD = 200;
 const MAX_UPLOAD_CHARS = 200_000;
 /** How long an invitation works, for the unlikely server that doesn't say. */
-const INVITE_MS = 15 * 60_000;
+const INVITE_MS = 24 * 60 * 60_000;
 /**
  * A sync goes round again while there is something new to send. That settles in a round or two;
  * the cap only keeps a fault from turning into an endless stream of requests.

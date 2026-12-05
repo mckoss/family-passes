@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
     <meta name="text-scale" content="scale" />
-    <title>Family Passes — share your family’s ferry passes</title>
-    <meta name="description" content="A free app that keeps your family’s Washington State Ferries multi-ride passes on everyone’s phone. Show the QR code at the kiosk and see how many rides are left. No account, works offline, and the server cannot read your passes." />
+    <title>Family Passes — your family’s passes on every phone</title>
+    <meta name="description" content="A free app that keeps the passes your family shares on everyone’s phone. Made for Washington State Ferries multi-ride passes, and it holds other passes with a QR code too. No account, works offline, and the server cannot read your passes." />
     <meta name="theme-color" content="#00694e" />
     <link rel="canonical" href="https://family-passes.mckoss.com/" />
     <link rel="icon" href="/app/favicon.svg" type="image/svg+xml" />
@@ -14,8 +14,8 @@
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://family-passes.mckoss.com/" />
     <meta property="og:site_name" content="Family Passes" />
-    <meta property="og:title" content="Family Passes — share your family’s ferry passes" />
-    <meta property="og:description" content="Your family’s ferry passes on everyone’s phone, with the rides left kept in step. Free, no account, works offline." />
+    <meta property="og:title" content="Family Passes — your family’s passes on every phone" />
+    <meta property="og:description" content="The passes your family shares, on everyone’s phone and kept in step. Made for ferry passes; holds other passes with a QR code too. Free, no account, works offline." />
     <link rel="stylesheet" href="./landing.css" />
     <script type="module" src="./landing.ts"></script>
   </head>
@@ -48,8 +48,8 @@
       <section class="hero">
         <div class="wrap">
           <div class="hero-text">
-            <h1 id="top" tabindex="-1">Your family’s ferry passes, on every phone</h1>
-            <p class="lede">Family Passes keeps your Washington State Ferries multi-ride passes on each phone in the family. Anyone can show the code at the kiosk, and everyone sees the same number of rides left.</p>
+            <h1 id="top" tabindex="-1">Your family’s passes, on every phone</h1>
+            <p class="lede">Family Passes keeps the passes your family shares on each phone in the family. It was made for Washington State Ferries multi-ride passes: anyone can show the code at the kiosk, and everyone sees the same number of rides left. It is not only for the ferry. Other passes with a QR code, such as a museum membership, can be kept in it too.</p>
             <p class="cta">
               <a class="btn primary big" href="/app/">Open the app</a>
               <a class="more" href="#install">How to install it</a>
@@ -162,12 +162,12 @@
 
       <section id="family" class="band">
         <div class="wrap">
-          <h2>Start a family and invite someone</h2>
+          <h2>Invite your family</h2>
           <p class="lede">Link the phones once. After that they keep each other up to date.</p>
           <div class="split">
             <ol class="steps roomy" role="list">
-              <li><p>On the first phone, open the menu (the three dots) and choose “Family”, then “Start a family”. The app asks for your first name, so the others can see who used a ride.</p></li>
-              <li><p>Tap “Invite a phone”. The app shows a QR code and a link.</p></li>
+              <li><p>On the first phone, open the menu (the three dots) and choose “Family”, then “Invite your family members”. The app asks for your first name, so the others can see who used a ride.</p></li>
+              <li><p>The app shows a QR code and a link. That is the first invitation. For each further phone, choose “Family”, then “Invite a family member”.</p></li>
               <li><p>On the other phone, install the app first, using the <a href="#install">steps above</a>, and open it from the home screen. Choose “Family”, then “Join a family”, and scan the QR code. You can also send the link in a message instead, and paste it there.</p></li>
               <li><p>That’s it. Passes, rides left and the history now appear on both phones, and they stay in step whenever a phone is online. Using a ride with no signal still works; it catches up later.</p></li>
             </ol>
@@ -191,7 +191,7 @@
             <div class="card">
               <h3>Worth knowing</h3>
               <ul class="plain">
-                <li>Each invitation works once, and for 15&nbsp;minutes. Make a new one for each phone.</li>
+                <li>Each invitation works once, and for 24&nbsp;hours. Make a new one for each phone.</li>
                 <li>On an iPhone, a link tapped in a message opens in Safari, not in the app on the home screen. That is why step&nbsp;3 joins from inside the app.</li>
                 <li>Any phone in the family can invite another.</li>
                 <li>A family can have up to 20&nbsp;phones.</li>
@@ -269,7 +269,7 @@
           <div class="card know">
             <h3>Good to know</h3>
             <ul class="plain">
-              <li>Treat an invitation link or QR code, and especially the recovery code, like a house key. Whoever has one can join your family and see your passes. Invitations expire after 15&nbsp;minutes and work once. The recovery code works until you replace or cancel it.</li>
+              <li>Treat an invitation link or QR code, and especially the recovery code, like a house key. Whoever has one can join your family and see your passes. Invitations expire after 24&nbsp;hours and work once. The recovery code works until you replace or cancel it.</li>
               <li>A phone you remove keeps the pass numbers it already had. Nothing can erase them from someone’s phone. So only share with people you’d hand the pass to anyway.</li>
               <li>If every phone in the family is lost and there is no recovery code, the shared data cannot be recovered by anyone, including us. That is the price of the server not being able to read it.</li>
               <li>Like any website, the server necessarily sees that some phone connected, when, from which internet address, and how much scrambled data it stored. It does not see what the data says or whose it is.</li>
@@ -328,7 +328,10 @@
             </details>
             <details class="box">
               <summary>Which passes work?</summary>
-              <div class="body"><p>Today, Washington State Ferries multi-ride passes that have a QR code.</p></div>
+              <div class="body">
+                <p>It was made for Washington State Ferries multi-ride passes, and that is what it does best. It is not only for the ferry, though. Any pass whose code is a QR code can be kept in it and shared with the family, such as a museum membership. Add it from a screenshot, or type the number printed under its code, and the app shows the same QR code.</p>
+                <p>Two limits for now. The ride counter is made for ferry passes, so ignore it on a pass that has no rides to count. And a pass that uses a striped barcode, not a QR code, can’t be shown yet.</p>
+              </div>
             </details>
           </div>
         </div>

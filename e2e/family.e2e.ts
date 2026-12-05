@@ -88,11 +88,17 @@ test('starting a family asks for a name, and an invited phone joins by link and 
   await expect(mike.locator('#name-dialog')).toBeVisible();
   await mike.fill('#name-input', 'Mike');
   await mike.keyboard.press('Enter');
-  await expect(mike.locator('#toast')).toContainText('Family started');
+  await expect(mike.locator('#toast')).toContainText('Family sharing is on');
+  // The first invitation is shown straight away, since inviting is what was asked for.
+  await expect(mike.locator('#invite-dialog')).toBeVisible();
+  await expect(mike.locator('#invite-title')).toHaveText('Invite a family member');
   // The message can be dismissed without the dialog under it going too.
   await mike.click('#toast-close');
   await expect(mike.locator('#toast')).toBeHidden();
+  await expect(mike.locator('#invite-dialog')).toBeVisible();
+  await mike.click('#invite-dialog button:has-text("Done")');
   await expect(mike.locator('#family-active')).toBeVisible();
+  await expect(mike.locator('#family-invite')).toHaveText('Invite a family member');
   await expect(mike.locator('#family-phones .phone-name')).toHaveText(['Mike']);
   await expect(mike.locator('#family-sync-text')).toHaveText('Up to date · synced just now');
   await closeFamily(mike);
@@ -312,7 +318,7 @@ test('linked phones are listed by name, and a removed phone keeps its passes and
   const phones = mike.locator('#family-phones li');
   await expect(mike.locator('#family-phones .phone-name')).toHaveText(['Mike', 'Debbie']);
   await expect(phones.nth(0)).toContainText('This phone');
-  await expect(phones.nth(0)).toContainText('Started the family');
+  await expect(phones.nth(0)).toContainText('Set up family sharing');
   await expect(phones.nth(0).getByRole('button')).toHaveCount(0);
   await expect(phones.nth(1)).not.toContainText('This phone');
   await expect(phones.nth(1)).toContainText('Joined with an invitation');
@@ -678,8 +684,8 @@ test('the invitation counts down, can be copied and shared, and closes when the 
   const dialog = mike.locator('#invite-dialog');
   await expect(dialog).toBeVisible();
   await expect(dialog).toContainText('Scan this with the other phone’s camera, or from Family Passes on that phone: Family → Join a family.');
-  await expect(dialog).toContainText('Works once, for 15 minutes.');
-  await expect(mike.locator('#invite-countdown')).toHaveText(/^1[45]:\d\d left\.$/);
+  await expect(dialog).toContainText('Works once, for 24 hours.');
+  await expect(mike.locator('#invite-countdown')).toHaveText('About 24 hours left.');
   const link = decodePng(await mike.locator('#invite-qr').screenshot())!;
 
   await mike.click('#invite-copy');
@@ -704,12 +710,12 @@ test('the invitation counts down, can be copied and shared, and closes when the 
   await mike.clock.install();
   await mike.click('#family-invite');
   await expect(dialog).toBeVisible();
-  await mike.clock.fastForward('15:01');
+  await mike.clock.fastForward('24:00:01');
   await expect(mike.locator('#invite-expired')).toContainText('This invitation has expired.');
   await expect(mike.locator('#invite-live')).toBeHidden();
   await mike.click('#invite-new');
   await expect(mike.locator('#invite-live')).toBeVisible();
-  await expect(mike.locator('#invite-countdown')).toHaveText(/^1[45]:\d\d left\.$/);
+  await expect(mike.locator('#invite-countdown')).toHaveText('About 24 hours left.');
   expect(decodePng(await mike.locator('#invite-qr').screenshot())).not.toBe(link);
 
   checkMike();
@@ -806,9 +812,8 @@ test('a tour of the app breaks no Content-Security-Policy rule and logs no error
   await expect(page.locator('#scan-status')).toContainText('isn’t a Family Passes code', { timeout: 15_000 });
   await page.click('#scan-close');
   await page.click('#join-close');
+  // Inviting the family turns sharing on and shows the first invitation.
   await page.click('#family-start');
-  await expect(page.locator('#family-active')).toBeVisible();
-  await page.click('#family-invite');
   await expect(page.locator('#invite-dialog')).toBeVisible();
   expect(decodePng(await page.locator('#invite-qr').screenshot())).toContain('/app/#join=');
   await page.click('#invite-copy');
@@ -828,8 +833,8 @@ test('a tour of the app breaks no Content-Security-Policy rule and logs no error
 test('the landing page opens the app, and passes a family link on to it', async ({ page, context }) => {
   const check = await failOnErrorsOrCsp(context);
   await page.goto('/');
-  await expect(page).toHaveTitle('Family Passes — share your family’s ferry passes');
-  await expect(page.locator('h1')).toHaveText('Your family’s ferry passes, on every phone');
+  await expect(page).toHaveTitle('Family Passes — your family’s passes on every phone');
+  await expect(page.locator('h1')).toHaveText('Your family’s passes, on every phone');
   await page.getByRole('link', { name: 'Open the app' }).first().click();
   await expect(page).toHaveURL(/\/app\/$/);
   await expect(page.locator('#app-version')).toHaveText(/^v\d+\.\d+\.\d+$/);

@@ -18,7 +18,7 @@ import {
   type JoinKind,
   type StatusView,
 } from './familytext';
-import { countdown, formatDay } from './format';
+import { formatDay, timeLeft } from './format';
 import { qrSvg } from './qr';
 import { extractPayload } from './sync';
 
@@ -54,7 +54,7 @@ export interface FamilyUi {
 /** How long a background sync may take before the screen says “syncing…”. */
 const SLOW_MS = 1000;
 const SYNC_EVERY_MS = 30_000;
-const INVITE_MS = 15 * 60_000;
+const INVITE_MS = 24 * 60 * 60_000;
 const INVITE_POLL_MS = 4000;
 
 type Status = 'ok' | 'warn' | '';
@@ -362,7 +362,14 @@ export function initFamilyUi(deps: FamilyUiDeps): FamilyUi {
           }
           loadLists();
           render();
-          toast('Family started.');
+          // Straight on to the first invitation: inviting is why the person tapped the button.
+          try {
+            await showInvite();
+          } catch (err) {
+            setStatus($('family-invite-status'), failure(err), 'warn');
+          }
+          // After the invitation is up, so the message shows on top of it, not under it.
+          toast('Family sharing is on.');
         }),
     ),
   );
@@ -406,7 +413,7 @@ export function initFamilyUi(deps: FamilyUiDeps): FamilyUi {
     if (!invite) return;
     const left = invite.deadline - Date.now();
     if (left > 0) {
-      $('invite-countdown').textContent = `${countdown(left)} left.`;
+      $('invite-countdown').textContent = `${timeLeft(left)} left.`;
       return;
     }
     stopInvite();
@@ -491,7 +498,7 @@ export function initFamilyUi(deps: FamilyUiDeps): FamilyUi {
   inviteShare.hidden = !canShare;
   inviteShare.addEventListener('click', async () => {
     if (!invite) return;
-    const text = 'Join our family in Family Passes. This link works once, for 15 minutes.';
+    const text = 'Join our family in Family Passes. This link works once, for 24 hours.';
     if ((await share({ title: 'Family Passes', text, url: invite.link })) === 'failed') await copyInvite();
   });
 

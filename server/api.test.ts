@@ -337,7 +337,7 @@ describe('invites', () => {
     const code = newCode();
     const made = await call('POST', `/api/families/${CHANNEL}/invites`, { token, body: { codeHash: sha256(code), kind: 'invite' } });
     expect(made.status).toBe(201);
-    expect(made.body).toEqual({ expiresAt: T0 + 15 * MINUTE });
+    expect(made.body).toEqual({ expiresAt: T0 + 24 * 60 * MINUTE });
 
     clock.now += MINUTE;
     const joined = await join(code);
@@ -354,11 +354,11 @@ describe('invites', () => {
     expect((await join(a)).status).toBe(201);
   });
 
-  it('expire after 15 minutes', async () => {
+  it('expire after 24 hours', async () => {
     const { family, invite, join, clock } = await start();
     const { token } = await family();
     const [early, late] = [await invite(token), await invite(token)];
-    clock.now += 15 * MINUTE - 1;
+    clock.now += 24 * 60 * MINUTE - 1;
     expect((await join(early)).status).toBe(201);
     clock.now += 1;
     const res = await join(late);

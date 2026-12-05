@@ -224,11 +224,15 @@ export async function closeFamily(page: Page): Promise<void> {
   await expect(page.locator('#family-dialog')).toBeHidden();
 }
 
-/** Start a family on a phone that isn't in one. Leaves the Family dialog open. */
+/** Set up family sharing on a phone that isn't in a family, and put away the first invitation it shows. Leaves the Family dialog open. */
 export async function startFamily(page: Page): Promise<void> {
   await openFamily(page);
   await page.click('#family-start');
-  await expect(page.locator('#toast')).toContainText('Family started');
+  await expect(page.locator('#toast')).toContainText('Family sharing is on');
+  // The first invitation is shown straight away.
+  await expect(page.locator('#invite-dialog')).toBeVisible();
+  await page.click('#invite-dialog button:has-text("Done")');
+  await expect(page.locator('#invite-dialog')).toBeHidden();
   await expect(page.locator('#family-active')).toBeVisible();
 }
 

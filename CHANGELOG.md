@@ -2,6 +2,14 @@
 
 All notable changes are listed here. The app follows [Semantic Versioning](https://semver.org/).
 
+## 1.0.0
+
+The first release called 1.0. Nothing about saved passes, backups or families changes format.
+
+- "Start a family" is now "Invite your family members". It turns family sharing on and shows the first invitation straight away. "Invite a phone" is now "Invite a family member".
+- An invitation now works for 24 hours, not 15 minutes. It still works only once.
+- The landing page says the app is not only for ferry passes: any pass whose code is a QR code, such as a museum membership, can be kept in it and shared. It also says what doesn't fit yet (the ride counter is made for ferry passes, and striped barcodes can't be shown).
+
 ## 0.4.0
 
 The app is now **Family Passes**, at https://family-passes.mckoss.com/.
