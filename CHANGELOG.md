@@ -2,6 +2,10 @@
 
 All notable changes are listed here. The app follows [Semantic Versioning](https://semver.org/).
 
+## 0.2.3
+
+- PLAN.md describes the planned online family sync. Nothing in the app changes.
+
 ## 0.2.2
 
 - The README gives the app's real address, https://mckoss.com/wsf-pass-manager/.
