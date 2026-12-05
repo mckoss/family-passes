@@ -5,6 +5,7 @@ import {
   editPass,
   expiry,
   expiryText,
+  firstAdded,
   formatNumber,
   history,
   isIsoDate,
@@ -12,6 +13,7 @@ import {
   mergePass,
   mergePasses,
   normalizeNumber,
+  purchaseDay,
   remainingOf,
   rides,
   setRemaining,
@@ -56,6 +58,11 @@ describe('createPass', () => {
     const p = make({ name: '  ', number: ' 12 34 ', total: 0, expires: '2027-02-30', order: ' X1 ', remaining: 1 });
     expect(p).toMatchObject({ name: 'Vehicle pass', number: '1234', total: 1, expires: null, order: 'X1', events: [] });
     expect(p.createdAt).toBe(T0.getTime());
+  });
+
+  it('records who added the pass, when they have a name', () => {
+    expect(make().addedBy).toBe('Mike');
+    expect('addedBy' in createPass(fields(), T0, 'id-1', '')).toBe(false);
   });
 
   it('names an unnamed passenger pass', () => {
@@ -189,6 +196,35 @@ describe('merging two phones', () => {
     expect(mergePass(renamed, mikes).pass.name).toBe('Subaru');
   });
 
+  it('counts the pass as added when, and by whom, it was first added', () => {
+    // Debbie's phone got the pass half an hour after Mike added it.
+    const later: Pass = { ...mikes, id: 'debbie-id', createdAt: at(30).getTime(), addedBy: 'Debbie' };
+    const onDebbies = mergePass(later, mikes);
+    expect(onDebbies.changed).toBe(true);
+    expect(onDebbies.pass).toMatchObject({ id: 'debbie-id', createdAt: T0.getTime(), addedBy: 'Mike' });
+    const onMikes = mergePass(mikes, later);
+    expect(onMikes.changed).toBe(false);
+    expect(onMikes.pass).toBe(mikes);
+  });
+
+  it('takes the name from the other copy when the earlier one has none', () => {
+    const { addedBy: _none, ...unnamed } = mikes; // saved before names were recorded
+    const later: Pass = { ...mikes, id: 'debbie-id', createdAt: at(30).getTime(), addedBy: 'Debbie' };
+    expect(mergePass(unnamed, later)).toMatchObject({ changed: true, pass: { createdAt: T0.getTime(), addedBy: 'Debbie' } });
+    expect(mergePass(later, unnamed)).toMatchObject({ changed: true, pass: { createdAt: T0.getTime(), addedBy: 'Debbie' } });
+    const both = mergePass(unnamed, { ...unnamed, id: 'other' });
+    expect(both.changed).toBe(false);
+    expect('addedBy' in both.pass).toBe(false);
+  });
+
+  it('settles on one name for a pass added on two phones at the same moment', () => {
+    const debbies2: Pass = { ...mikes, id: 'debbie-id', addedBy: 'Debbie' };
+    expect(mergePass(mikes, debbies2).pass.addedBy).toBe('Debbie');
+    expect(mergePass(debbies2, mikes).pass.addedBy).toBe('Debbie');
+    expect(firstAdded({ createdAt: 5 }, { createdAt: 5, addedBy: 'Mike' })).toEqual({ createdAt: 5, addedBy: 'Mike' });
+    expect(firstAdded({ createdAt: 5 }, { createdAt: 9 })).toEqual({ createdAt: 5, addedBy: '' });
+  });
+
   it('merges lists by pass number, reporting what changed', () => {
     const walk = createPass(fields({ kind: 'passenger', name: 'Walk-on', number: '9999', total: 10, remaining: 10 }), T0, 'id-1', 'Debbie');
     const r = mergePasses([mikes], [debbies, walk]);
@@ -224,6 +260,14 @@ describe('expiry', () => {
     expect(expiryText(0)).toBe('Expires today');
     expect(expiryText(-1)).toBe('Expired yesterday');
     expect(expiryText(-5)).toBe('Expired 5 days ago');
+  });
+
+  it('reads the purchase day from a WSF order number', () => {
+    expect(purchaseDay('20261023-12345678')).toBe('2026-10-23');
+    expect(purchaseDay('20260230-12345678')).toBeNull(); // not a real date
+    expect(purchaseDay('2026102312345678')).toBeNull();
+    expect(purchaseDay('X20261023-12345678')).toBeNull();
+    expect(purchaseDay('')).toBeNull();
   });
 
   it('formats a local day', () => {

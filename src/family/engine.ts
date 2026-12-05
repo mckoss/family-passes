@@ -74,6 +74,8 @@ export type FamilyErrorCode =
   | 'network'
   | 'rate_limited'
   | 'channel_full'
+  | 'server'
+  | 'not_saved'
   | 'failed';
 
 /** Why a family action didn't work. `message` is written for the person using the app (no full stop). */
@@ -97,7 +99,9 @@ const MESSAGES: Record<FamilyErrorCode, string> = {
   network: 'Couldn’t reach the server',
   rate_limited: 'Too many tries: wait a minute',
   channel_full: 'The family’s history is full',
-  failed: 'The server had a problem',
+  server: 'The server had a problem',
+  not_saved: 'Couldn’t save the family’s changes on this phone',
+  failed: 'Something went wrong',
 };
 
 const familyError = (code: FamilyErrorCode): FamilyError => new FamilyError(code, MESSAGES[code]);
@@ -109,7 +113,7 @@ function explain(err: unknown): FamilyError {
   if (err.status === 0) return familyError('network');
   if (err.status === 401) return familyError('removed');
   const known = ['invalid_invite', 'not_found', 'too_many_devices', 'rate_limited', 'channel_full'] as const;
-  return familyError(known.find((code) => code === err.code) ?? 'failed');
+  return familyError(known.find((code) => code === err.code) ?? 'server');
 }
 
 const PAYLOAD = /^[A-Za-z0-9_-]{43}\.[A-Za-z0-9_-]{22}$/;
@@ -481,12 +485,16 @@ export class FamilyEngine {
       return this.running;
     }
     if (!this.member) return Promise.resolve();
-    const done = this.run(pullFirst).then(() => {
-      this.running = null;
+    const done = (async () => {
+      try {
+        await this.run(pullFirst);
+      } finally {
+        this.running = null;
+      }
       this.deps.onChange();
       // Asked for in the last moments of that run, after it had decided to stop.
-      if (this.again) return this.start(false);
-    });
+      if (this.again) await this.start(false);
+    })();
     this.running = done;
     this.deps.onChange();
     return done;
@@ -519,6 +527,9 @@ export class FamilyEngine {
       if (token) await this.update(token, (m) => ({ ...m, lastSyncAt: this.deps.now() }));
       this.error = null;
     } catch (err) {
+      // No second try straight after a failure, whoever asked for one: it would only fail again,
+      // or annoy a server that just said to slow down. Everything unsent is still in the outbox.
+      this.again = false;
       if (token && err instanceof ApiError && err.status === 401) await this.forget(token, true);
       else this.error = explain(err).message;
     }
@@ -607,7 +618,13 @@ export class FamilyEngine {
         });
         // The passes are handed over before the cursor is saved. Stopped in between, the events
         // are fetched and applied again, which is harmless; the other way round they would be lost.
-        if (state.passes !== passes) this.deps.setPasses(state.passes);
+        if (state.passes !== passes) {
+          this.deps.setPasses(state.passes);
+          // If the app couldn't keep them (its storage is full), stop here. Carrying on would
+          // record these passes as received, and their absence would later read as a deletion.
+          const kept = new Set(this.deps.getPasses().map((p) => p.number));
+          if (state.passes.some((p) => !kept.has(p.number))) throw familyError('not_saved');
+        }
         this.member = { ...now, cursor, shadow: state.shadow, tombstones: state.tombstones, deviceNames: state.deviceNames };
         this.persist();
         this.deps.onChange();

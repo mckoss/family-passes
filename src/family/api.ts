@@ -74,6 +74,8 @@ const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFin
 const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
 const isNumOrNull = (v: unknown): v is number | null => v === null || isNum(v);
 const isVia = (v: unknown): v is JoinedVia => v === 'create' || v === 'invite' || v === 'recovery';
+/** A new device's ID and token. The ID goes into every op the phone sends, so its form matters. */
+const isRegistration = (o: Record<string, unknown>): boolean => isStr(o.deviceId) && /^[0-9a-f]{12}$/.test(o.deviceId) && isStr(o.token) && o.token !== '';
 
 /**
  * A client for the server at `base` (`''` for the app's own origin). It makes each request once:
@@ -119,13 +121,13 @@ export function familyApi(fetchFn: typeof fetch, base: string): FamilyApi {
       return expect(await call('GET', '/health', null), (o) => isBool(o.ok) && isStr(o.version));
     },
     async createFamily(channel) {
-      return expect(await call('POST', '/families', null, { channel }), (o) => isStr(o.deviceId) && isStr(o.token));
+      return expect(await call('POST', '/families', null, { channel }), isRegistration);
     },
     async createInvite(session, codeHash, kind) {
       return expect(await call('POST', `${family(session)}/invites`, session, { codeHash, kind }), (o) => isNumOrNull(o.expiresAt));
     },
     async join(channel, code) {
-      return expect(await call('POST', `/families/${channel}/join`, null, { code }), (o) => isStr(o.deviceId) && isStr(o.token) && (o.via === 'invite' || o.via === 'recovery'));
+      return expect(await call('POST', `/families/${channel}/join`, null, { code }), (o) => isRegistration(o) && (o.via === 'invite' || o.via === 'recovery'));
     },
     async recovery(session) {
       return expect(await call('GET', `${family(session)}/recovery`, session), (o) => isBool(o.exists) && isNumOrNull(o.createdAt));

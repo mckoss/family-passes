@@ -94,6 +94,20 @@ describe('passes in storage', () => {
     });
   });
 
+  it('keeps who added a pass, and loads passes saved before that was recorded', () => {
+    savePasses([car()], storage);
+    expect(loadPasses(storage)[0].addedBy).toBe('Mike');
+    const { addedBy: _none, ...old } = car();
+    savePasses([old], storage);
+    expect(loadPasses(storage)).toEqual([old]);
+    expect('addedBy' in loadPasses(storage)[0]).toBe(false);
+  });
+
+  it('tidies the name of who added a pass', () => {
+    expect(readPass({ ...car(), addedBy: '  Mary   Jo ' })?.addedBy).toBe('Mary Jo');
+    expect('addedBy' in readPass({ ...car(), addedBy: 7 })!).toBe(false);
+  });
+
   it('keeps one pass per id', () => {
     storage.setItem('wsf.passes.v1', JSON.stringify([car(), car()]));
     expect(loadPasses(storage)).toHaveLength(1);
@@ -129,6 +143,7 @@ describe('backup files', () => {
     const passes = [car(), walkOn()];
     const text = JSON.stringify(exportFile(passes, T1));
     expect(parseExport(text)).toEqual(passes);
+    expect(parseExport(text).map((p) => p.addedBy)).toEqual(['Mike', 'Debbie']);
   });
 
   it('rejects other files', () => {

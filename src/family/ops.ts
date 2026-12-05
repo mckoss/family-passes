@@ -140,7 +140,9 @@ export function readOp(value: unknown): Op | null {
 
 // A pass number is whatever a QR code held, so it can be a name every object already has, such as
 // "constructor". These read and write own properties only.
-const own = <T>(record: Record<string, T>, key: string): T | undefined => (Object.hasOwn(record, key) ? record[key] : undefined);
+
+/** The value a record holds under `key`, if it holds one. */
+export const own = <T>(record: Record<string, T>, key: string): T | undefined => (Object.hasOwn(record, key) ? record[key] : undefined);
 const put = <T>(record: Record<string, T>, key: string, value: T): Record<string, T> => ({ ...record, [key]: value });
 const without = <T>(record: Record<string, T>, key: string): Record<string, T> =>
   Object.fromEntries(Object.entries(record).filter(([k]) => k !== key));
@@ -192,6 +194,8 @@ function withPass(known: ShadowPass | undefined, pass: SharedPass): ShadowPass {
  * lacks or doesn't know to be undone: then with its details and just those events. A pass in the
  * shadow that this phone no longer has was deleted here, at `meta.at`. A pass that could not be
  * read back by `readOp` (a number or name far longer than any real one) is not shared.
+ *
+ * So `passes` has to be the phone's whole list: leaving a pass out deletes it for the family.
  */
 export function diffOps(passes: Pass[], shadow: Shadow, meta: OpMeta): { ops: Op[]; shadow: Shadow } {
   const base = { v: 1 as const, at: meta.at, by: meta.by, dev: meta.dev };
@@ -219,8 +223,10 @@ export function diffOps(passes: Pass[], shadow: Shadow, meta: OpMeta): { ops: Op
     for (const group of groups(events)) ops.push({ ...base, t: 'pass', pass: { ...details, events: group } });
     next.push([p.number, after]);
   }
-  for (const number of Object.keys(shadow)) {
-    if (!here.has(number)) ops.push({ ...base, t: 'remove', number });
+  for (const [number, known] of Object.entries(shadow)) {
+    // On a phone whose clock is behind, "now" can be before the pass was added, and a deletion
+    // dated then would delete nothing. It is dated no earlier than the pass.
+    if (!here.has(number)) ops.push({ ...base, at: Math.max(meta.at, known.createdAt), t: 'remove', number });
   }
   return { ops, shadow: Object.fromEntries(next) };
 }
@@ -260,7 +266,7 @@ export function applyOp(state: FamilyState, op: Op, newId: () => string): Family
     }
     case 'device': {
       const known = own(state.deviceNames, op.dev);
-      if (known && known.at > op.at) return state;
+
       return { ...state, deviceNames: put(state.deviceNames, op.dev, { name: op.by, at: op.at }) };
     }
   }
