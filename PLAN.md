@@ -100,6 +100,20 @@ An invite can't be used twice, so an old link in a message thread is harmless on
 - **Lost phone, reinstall, or cleared browser data:** another member shows an invite and the phone scans it. Passes and history come back from the server. Only rides the old phone hadn't uploaded are lost. The old entry is then removed from the device list. The person types their name again; earlier entries stay under that name.
 - **Nobody left to invite:** with no login there is no way back in, because the only copies of the key are gone. An optional **recovery code** covers this. It is offered when the family is created, works like an invite that doesn't expire, shows up as a new device when used, and can be cancelled and reissued by any member. Without one, the family starts over: passes are re-added from the WSF emails or wallet, and the ride history is lost.
 
+#### Bringing in passes from the current app
+
+The family version will live at a new address (a subdomain of mckoss.com), which a browser treats as a separate site with separate storage. Passes saved at the current address do not follow by themselves. The way across is the backup file:
+
+1. In the current app: Settings → save a backup. The file holds every pass with its full history (format 1).
+2. In the family version: restore that file. Each pass in it is added to the family, with its history, and reaches the other phones like any other pass.
+
+What this requires:
+
+- **The family version keeps reading format 1 files**, converting them to the new event model on the way in.
+- **Converted events get the same ID on every phone.** The ID of an old event is worked out from what identifies it today (its time and name), not made at random. Otherwise two people restoring the same backup would each add a copy of every ride and the count would come out wrong.
+- **Old passes have no "added by".** They record when they were created but not by whom, so their history starts with "Added Dec 3" and no name.
+- **Restoring twice, or restoring a pass the family already has, changes nothing.** Passes match on their number and events on their ID, as merging works today.
+
 ### The server
 
 Small enough to be one file. It needs:
