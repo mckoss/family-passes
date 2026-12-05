@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { CAR, failOnPageErrors, freshApp, passScreenshot, remaining, scanShownCode, WALK } from './helpers';
+import { CAR, failOnPageErrors, freshApp, passScreenshot, remaining, scanShownCode, WALK, walletFile } from './helpers';
+import { makeZip } from '../src/zipfixture';
 
 test.beforeEach(async ({ page }) => {
   await freshApp(page);
@@ -74,4 +75,56 @@ test('an image with no pass in it says so and changes nothing', async ({ page },
   await page.setInputFiles('#image-file', path);
   await expect(page.locator('#import-status')).toContainText('Couldn’t find a pass', { timeout: 20_000 });
   await expect(page.locator('#f-number')).toHaveValue('');
+});
+
+test('an Apple Wallet file fills in the whole form', async ({ page }) => {
+  const check = failOnPageErrors(page);
+  await page.click('#add-open');
+  await page.setInputFiles(
+    '#image-file',
+    await walletFile({ number: WALK, title: 'Mu-Cl Adult Passenger 10 Ride', expires: '04/03/27', order: '20261204-12345678' }),
+  );
+  await expect(page.locator('#import-status')).toContainText('Read the pass from the Apple Wallet file');
+
+  await expect(page.locator('#f-number')).toHaveValue(WALK);
+  await expect(page.locator('input[name="kind"][value="passenger"]')).toBeChecked();
+  await expect(page.locator('#f-name')).toHaveValue('Mu-Cl Adult Passenger 10 Ride');
+  await expect(page.locator('#f-total')).toHaveValue('10');
+  await expect(page.locator('#f-remaining')).toHaveValue('10');
+  await expect(page.locator('#f-expires')).toHaveValue('2027-04-03');
+  await expect(page.locator('#f-order')).toHaveValue('20261204-12345678');
+
+  await page.click('#pass-save');
+  await expect(remaining(page)).toHaveText('10 rides');
+  expect(await scanShownCode(page)).toBe(WALK);
+  check();
+});
+
+test('a wallet file is recognized by its contents when its name and type say nothing', async ({ page }) => {
+  await page.click('#add-open');
+  const file = await walletFile({ number: CAR, title: "Mu-Cl Vehicle U22' 20 Ride", expires: '02/20/27' });
+  await page.setInputFiles('#image-file', { ...file, name: 'download', mimeType: 'application/octet-stream' });
+  await expect(page.locator('#import-status')).toContainText('Read the pass from the Apple Wallet file');
+  await expect(page.locator('#f-number')).toHaveValue(CAR);
+  await expect(page.locator('input[name="kind"][value="vehicle"]')).toBeChecked();
+  await expect(page.locator('#f-total')).toHaveValue('20');
+});
+
+test('a zip file that is not a wallet pass says so and changes nothing', async ({ page }) => {
+  await page.click('#add-open');
+  const buffer = Buffer.from(await makeZip({ 'notes.txt': 'not a pass' }));
+  await page.setInputFiles('#image-file', { name: 'notes.pkpass', mimeType: 'application/vnd.apple.pkpass', buffer });
+  await expect(page.locator('#import-status')).toContainText('isn’t an Apple Wallet pass');
+  await expect(page.locator('#f-number')).toHaveValue('');
+  await expect(page.locator('#f-total')).toHaveValue('20');
+});
+
+test('a wallet pass whose code is not a QR code is read, with a warning', async ({ page }) => {
+  await page.click('#add-open');
+  const pass = { description: 'Member card', barcodes: [{ format: 'PKBarcodeFormatCode128', message: 'ABC123' }] };
+  const buffer = Buffer.from(await makeZip({ 'pass.json': JSON.stringify(pass) }));
+  await page.setInputFiles('#image-file', { name: 'card.pkpass', mimeType: 'application/vnd.apple.pkpass', buffer });
+  await expect(page.locator('#import-status')).toContainText('isn’t a QR code');
+  await expect(page.locator('#f-number')).toHaveValue('ABC123');
+  await expect(page.locator('#f-name')).toHaveValue('Member card');
 });

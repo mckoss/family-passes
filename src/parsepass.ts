@@ -25,6 +25,33 @@ function toIso(m: RegExpExecArray | RegExpMatchArray): string | undefined {
   return isIsoDate(iso) ? iso : undefined;
 }
 
+/** A month/day/year date in the text, as YYYY-MM-DD. */
+export function dateIn(text: string): string | undefined {
+  const m = DATE.exec(text);
+  return (m && toIso(m)) || undefined;
+}
+
+/** The rides a product name promises, e.g. 20 for "Vehicle 20 Ride". */
+export function ridesIn(text: string): number | undefined {
+  const m = /\b(\d{1,3})\s*-?\s*rides?\b/i.exec(text);
+  const n = m ? Number(m[1]) : 0;
+  return n >= 1 && n <= 999 ? n : undefined;
+}
+
+/** Whether a product name describes a vehicle or a passenger pass. */
+export function kindIn(text: string): PassKind | undefined {
+  if (/\b(vehicle|veh|auto|car|motorcycle|mc)\b/i.test(text)) return 'vehicle';
+  if (/\b(passenger|pass|adult|senior|youth|disab\w*|walk[- ]?on|ped\w*)\b/i.test(text)) return 'passenger';
+  return undefined;
+}
+
+/** A WSF order number, e.g. 20261023-12345678. */
+export function orderIn(text: string): string | undefined {
+  return /\b(20\d{6}-\d{5,12})\b/.exec(text)?.[1];
+}
+
+export const EXPIRES_LABEL = /expir|valid (thru|through|until)/i;
+
 const alnum = (s: string) => s.replace(/[^A-Za-z0-9]/g, '').length;
 
 export function parsePassText(text: string): ParsedPass {
@@ -34,11 +61,8 @@ export function parsePassText(text: string): ParsedPass {
     .filter(Boolean);
   const out: ParsedPass = {};
 
-  const ridesMatch = /\b(\d{1,3})\s*-?\s*rides?\b/i.exec(text);
-  if (ridesMatch) {
-    const n = Number(ridesMatch[1]);
-    if (n >= 1 && n <= 999) out.total = n;
-  }
+  const total = ridesIn(text);
+  if (total) out.total = total;
 
   // Product name: the lines between the "Washington State Ferries" issuer line and the next label.
   const issuer = lines.findIndex((l) => /washington\s+state\s+ferr/i.test(l));
@@ -54,16 +78,14 @@ export function parsePassText(text: string): ParsedPass {
     if (name) out.name = name.slice(0, 60);
   }
 
-  const kindSource = out.name ?? text;
-  if (/\b(vehicle|veh|auto|car|motorcycle|mc)\b/i.test(kindSource)) out.kind = 'vehicle';
-  else if (/\b(passenger|pass|adult|senior|youth|disab\w*|walk[- ]?on|ped\w*)\b/i.test(kindSource)) out.kind = 'passenger';
+  const kind = kindIn(out.name ?? text);
+  if (kind) out.kind = kind;
 
   // Expiration: the first date on or after a line mentioning it. Other dates (purchase, order) are ignored.
-  const exp = lines.findIndex((l) => /expir|valid (thru|through|until)/i.test(l));
+  const exp = lines.findIndex((l) => EXPIRES_LABEL.test(l));
   if (exp >= 0) {
     for (const l of lines.slice(exp, exp + 3)) {
-      const m = DATE.exec(l);
-      const iso = m && toIso(m);
+      const iso = dateIn(l);
       if (iso) {
         out.expires = iso;
         break;
@@ -71,8 +93,8 @@ export function parsePassText(text: string): ParsedPass {
     }
   }
 
-  const order = /\b(20\d{6}-\d{5,12})\b/.exec(text);
-  if (order) out.order = order[1];
+  const order = orderIn(text);
+  if (order) out.order = order;
 
   const number = /(?<![\d-])\d{16,30}(?![\d-])/.exec(text);
   if (number) out.number = number[0];

@@ -28,6 +28,7 @@ import {
   type PassKind,
   type Step,
 } from './passes';
+import { isPkpass, MAX_PKPASS_BYTES, PkpassError, readPkpass, type PkpassResult } from './pkpass';
 import { qrSvg } from './qr';
 import { cameraErrorMessage, CameraScanner, decodeImage } from './scan';
 import {
@@ -587,6 +588,37 @@ async function importImage(file: Blob): Promise<void> {
   }
 }
 
+/** Read an Apple Wallet pass file, which states the pass's details outright. */
+async function importPkpass(file: Blob): Promise<void> {
+  const run = ++importRun;
+  setImportStatus('Reading the wallet file…', 'busy');
+  let result: PkpassResult;
+  try {
+    if (file.size > MAX_PKPASS_BYTES) throw new PkpassError('That file is too large to be a wallet pass.');
+    result = await readPkpass(new Uint8Array(await file.arrayBuffer()));
+  } catch (err) {
+    if (run !== importRun || !passDialog.open) return;
+    setImportStatus(err instanceof PkpassError ? err.message : 'That file couldn’t be read.', 'warn');
+    return;
+  }
+  if (run !== importRun || !passDialog.open) return;
+  const { number, qr, parsed } = result;
+  applyParsed(number, parsed);
+  if (!number) {
+    setImportStatus('Read the pass details, but the file has no code in it. Type the pass number.', 'warn');
+  } else if (!qr) {
+    setImportStatus('Read the pass, but it uses a barcode that isn’t a QR code. This app shows a QR code, which may not scan.', 'warn');
+  } else {
+    setImportStatus('Read the pass from the Apple Wallet file. Check the details before saving.', 'ok');
+  }
+}
+
+/** Import whatever was chosen: a wallet pass file, or else a picture of a pass. */
+async function importFile(file: File): Promise<void> {
+  const head = new Uint8Array(await file.slice(0, 4).arrayBuffer());
+  await (isPkpass(file, head) ? importPkpass(file) : importImage(file));
+}
+
 function imageFrom(data: DataTransfer | null): File | null {
   for (const item of data?.items ?? []) {
     if (item.kind === 'file' && item.type.startsWith('image/')) return item.getAsFile();
@@ -603,7 +635,7 @@ function bindPassDialog(): void {
   file.addEventListener('change', () => {
     const f = file.files?.[0];
     file.value = '';
-    if (f) void importImage(f);
+    if (f) void importFile(f);
   });
 
   // Pasting a screenshot anywhere starts an import, opening the add form if needed.

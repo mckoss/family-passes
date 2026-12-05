@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { addPass, CAR, failOnPageErrors, passScreenshot, remaining, scanShownCode, WALK } from './helpers';
+import { addPass, CAR, failOnPageErrors, passScreenshot, remaining, scanShownCode, WALK, walletFile } from './helpers';
 
 // These tests need the real service worker.
 test.use({ serviceWorkers: 'allow' });
@@ -41,6 +41,19 @@ test('saved passes open, show their code and count rides with no network', async
   await addPass(page, { number: WALK, kind: 'passenger', name: 'Walk-ons' });
   expect(await scanShownCode(page)).toBe(WALK);
   check();
+});
+
+// Unlike a screenshot, a wallet file needs no text recognition, so nothing has to be downloaded first.
+test('an Apple Wallet file can be read offline on a phone that has never been online with it', async ({ page, context }) => {
+  await appReadyOffline(page);
+  await context.setOffline(true);
+  await page.reload();
+  await page.click('#add-open');
+  await page.setInputFiles('#image-file', await walletFile({ number: WALK, title: 'Mu-Cl Adult Passenger 10 Ride', expires: '04/03/27' }));
+  await expect(page.locator('#import-status')).toContainText('Read the pass from the Apple Wallet file');
+  await page.click('#pass-save');
+  await expect(remaining(page)).toHaveText('10 rides');
+  expect(await scanShownCode(page)).toBe(WALK);
 });
 
 test('reading a pass from an image works offline once it has been used online', async ({ page, context }, testInfo) => {

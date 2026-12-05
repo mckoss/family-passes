@@ -2,6 +2,7 @@ import { expect, type Browser, type BrowserContext, type Locator, type Page, typ
 import jsQR from 'jsqr';
 import { PNG } from 'pngjs';
 import QRCode from 'qrcode';
+import { makeZip, wsfPassJson } from '../src/zipfixture';
 
 // Made-up pass numbers, in the 22-digit form WSF uses.
 export const CAR = '1234567890123456789012';
@@ -160,3 +161,13 @@ export function storedPasses(page: Page): Promise<Record<string, unknown>[]> {
 }
 
 export const remaining = (page: Page): Locator => page.locator('#remaining');
+
+/** A made-up Apple Wallet pass file shaped like the one WSF offers for download. */
+export async function walletFile(
+  pass: { number: string; title: string; expires: string; order?: string },
+  name = 'AppleWallet_test.pkpass',
+): Promise<{ name: string; mimeType: string; buffer: Buffer }> {
+  const buffer = Buffer.from(await makeZip({ 'icon.png': new Uint8Array(64), 'pass.json': wsfPassJson(pass) }));
+  return { name, mimeType: 'application/vnd.apple.pkpass', buffer };
+}
+
