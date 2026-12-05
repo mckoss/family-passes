@@ -30,8 +30,9 @@ const TYPES: Record<string, string> = {
 const COMPRESSIBLE = new Set(['.html', '.js', '.mjs', '.css', '.json', '.map', '.webmanifest', '.txt', '.svg']);
 
 /**
- * What the two pages need and no more. The OCR engine runs WebAssembly in a worker; the scanner
- * shows camera streams and blob/data images; styles are set from script.
+ * What the landing page and the app need and no more. The OCR engine runs WebAssembly in a worker,
+ * and the scanner shows camera streams and blob/data images. Scripts must be files: an inline
+ * <script> in either page would be blocked.
  */
 export const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
