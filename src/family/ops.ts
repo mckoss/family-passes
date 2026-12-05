@@ -2,7 +2,20 @@
 // which ops it still has to send, and what receiving one does. Pure functions: no storage, no
 // network, no clock.
 
-import { clampCount, compareEvents, eventKey, firstAdded, isIsoDate, mergePasses, normalizeNumber, type Pass, type RideEvent } from '../passes';
+import {
+  clampCount,
+  cleanNotes,
+  compareEvents,
+  eventKey,
+  firstAdded,
+  isIsoDate,
+  isPhotoId,
+  mergePasses,
+  minTotal,
+  normalizeNumber,
+  type Pass,
+  type RideEvent,
+} from '../passes';
 import { cleanUser, isObj, time } from '../store';
 import { utf8 } from './codec';
 
@@ -93,13 +106,15 @@ function readEvent(v: unknown): RideEvent | null {
 
 function readSharedPass(v: unknown): SharedPass | null {
   if (!isObj(v)) return null;
-  const { number, kind, name, total, expires, order, createdAt, editedAt, addedBy } = v;
+  const { number, kind, name, total, expires, order, createdAt, editedAt, addedBy, notes, photo } = v;
   if (!isText(number, MAX_NUMBER) || !number || normalizeNumber(number) !== number) return null;
-  if (kind !== 'vehicle' && kind !== 'passenger') return null;
+  if (kind !== 'vehicle' && kind !== 'passenger' && kind !== 'other') return null;
   if (!isText(name, MAX_TEXT) || !name || name.trim() !== name || !isText(order, MAX_TEXT)) return null;
-  if (!isCount(total, 1) || !isTime(createdAt) || !isTime(editedAt)) return null;
+  if (!isCount(total, minTotal(kind)) || !isTime(createdAt) || !isTime(editedAt)) return null;
   if (expires !== null && !(typeof expires === 'string' && isIsoDate(expires))) return null;
   if (addedBy !== undefined && !isName(addedBy)) return null;
+  if (notes !== undefined && !(typeof notes === 'string' && notes !== '' && cleanNotes(notes) === notes)) return null;
+  if (photo !== undefined && !isPhotoId(photo)) return null;
   if (!Array.isArray(v.events)) return null;
   const events: RideEvent[] = [];
   for (const item of v.events) {
@@ -109,7 +124,8 @@ function readSharedPass(v: unknown): SharedPass | null {
   }
   if (new Set(events.map(eventKey)).size !== events.length) return null;
   events.sort(compareEvents);
-  return { number, kind, name, total, expires, order, createdAt, editedAt, ...(addedBy ? { addedBy } : {}), events };
+  const extras = { ...(addedBy ? { addedBy } : {}), ...(notes ? { notes } : {}), ...(photo ? { photo } : {}) };
+  return { number, kind, name, total, expires, order, createdAt, editedAt, ...extras, events };
 }
 
 /**
@@ -151,14 +167,16 @@ const without = <T>(record: Record<string, T>, key: string): Record<string, T> =
 
 /**
  * The most a pass op's events may take up, in bytes of JSON. With the longest details allowed
- * (about 4 KB) an op then stays under the 12 KB that fit in an event's 16 KB of base64url.
+ * (about 4 KB, and up to 2 KB of notes) an op then stays under the 12 KB that fit in an event's
+ * 16 KB of base64url.
  */
-const EVENTS_BYTES = 6000;
+const EVENTS_BYTES = 5000;
 
 function shared(p: Pass, events: RideEvent[]): SharedPass {
   const addedBy = cleanUser(p.addedBy);
-  const { number, kind, name, total, expires, order, createdAt, editedAt } = p;
-  return { number, kind, name, total, expires, order, createdAt, editedAt, ...(addedBy ? { addedBy } : {}), events };
+  const { number, kind, name, total, expires, order, createdAt, editedAt, notes, photo } = p;
+  const extras = { ...(addedBy ? { addedBy } : {}), ...(notes ? { notes } : {}), ...(photo ? { photo } : {}) };
+  return { number, kind, name, total, expires, order, createdAt, editedAt, ...extras, events };
 }
 
 /** Events split into groups that each fit in one op. Always at least one group, possibly empty. */

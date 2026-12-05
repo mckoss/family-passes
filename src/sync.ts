@@ -2,12 +2,15 @@
 // code on one phone and scan with another, or to send as a link. There is no server; a phone
 // learns about rides recorded elsewhere only by reading another phone's code.
 //
-// Format (version 1):
+// Format:
 //   payload = head "~" names "~" pass ("~" pass)*
-//   head    = "1." chunkIndex "." chunkCount            (decimal, index from 1)
+//   head    = version "." chunkIndex "." chunkCount      (decimal, index from 1)
 //   names   = name ("-" name)*                           first is the sender; events refer to these by index
 //   pass    = number "_" kind "_" name "_" total "_" expires "_" order "_" editedAt "_" events
-//   kind    = "v" | "p";  expires = YYYYMMDD or empty;  editedAt = seconds, base 36
+//             and in version 2 also "_" notes "_" photo  (the photo's ID; the picture itself is too big for a code)
+//   kind    = "v" | "p", and in version 2 also "o";  expires = YYYYMMDD or empty;  editedAt = seconds, base 36
+// Version 2 is written only when a pass needs it (it isn't a ferry pass, or has notes or a photo),
+// so that a phone with an older version of the app can still read a code of ferry passes.
 //   events  = event ("-" event)*, in time order, or empty
 //   event   = time "." nameIndex "." ("s"? count) "x"?   time = seconds (base 36) since the previous
 //             event, or since the epoch for the first; "s" marks a count correction; "x" = undone
@@ -15,9 +18,10 @@
 // therefore made only of letters, digits and "% ~ _ . -", which no messaging app or URL parser
 // rewrites, so a link survives being sent around.
 
-import { clampCount, history, isIsoDate, normalizeNumber, type Pass, type PassKind, type RideEvent } from './passes';
+import { clampCount, cleanNotes, defaultName, history, isIsoDate, isPhotoId, minTotal, normalizeNumber, type Pass, type PassKind, type RideEvent } from './passes';
 
-export const SYNC_VERSION = 1;
+/** The newest format this app reads. */
+export const SYNC_VERSION = 2;
 /** URL fragment that carries a payload: <app url>#sync=<payload>. */
 export const SYNC_HASH = '#sync=';
 
@@ -34,7 +38,13 @@ const enc = (s: string): string => encodeURIComponent(s).replace(/[-_.~!*'()]/g,
 const dec = (s: string): string => decodeURIComponent(s.replace(/\./g, '%20'));
 const sec = (ms: number): number => Math.floor(ms / 1000);
 
-function encodePass(p: Pass, names: string[]): string {
+const KIND_CODE: Record<PassKind, string> = { vehicle: 'v', passenger: 'p', other: 'o' };
+const KIND_OF: Record<string, PassKind> = { v: 'vehicle', p: 'passenger', o: 'other' };
+
+/** Whether the pass can only be written in version 2. */
+const needsV2 = (p: Pass): boolean => p.kind === 'other' || !!p.notes || !!p.photo;
+
+function encodePass(p: Pass, names: string[], version: number): string {
   const nameIndex = (by: string) => {
     let i = names.indexOf(by);
     if (i < 0) i = names.push(by) - 1;
@@ -49,21 +59,23 @@ function encodePass(p: Pass, names: string[]): string {
   });
   return [
     enc(p.number),
-    p.kind === 'vehicle' ? 'v' : 'p',
+    KIND_CODE[p.kind],
     enc(p.name),
     p.total,
     p.expires ? p.expires.replace(/-/g, '') : '',
     enc(p.order),
     sec(p.editedAt).toString(36),
     events.join('-'),
+    ...(version >= 2 ? [enc(p.notes ?? ''), enc(p.photo ?? '')] : []),
   ].join('_');
 }
 
 /** One payload holding all of `passes`, marked as chunk `index` of `count`. */
 export function encodeSync(passes: Pass[], sender: string, index = 1, count = 1): string {
   const names = [sender];
-  const body = passes.map((p) => encodePass(p, names));
-  return [`${SYNC_VERSION}.${index}.${count}`, names.map(enc).join('-'), ...body].join('~');
+  const version = passes.some(needsV2) ? 2 : 1;
+  const body = passes.map((p) => encodePass(p, names, version));
+  return [`${version}.${index}.${count}`, names.map(enc).join('-'), ...body].join('~');
 }
 
 /**
@@ -132,14 +144,17 @@ function need(ok: boolean): asserts ok {
   if (!ok) throw new SyncError('That code is damaged or isn’t a Family Passes code.');
 }
 
-function decodePass(text: string, names: string[], now: Date, newId: () => string): Pass {
+function decodePass(text: string, names: string[], now: Date, newId: () => string, version: number): Pass {
   const f = text.split('_');
-  need(f.length === 8);
+  need(f.length === (version >= 2 ? 10 : 8));
   const number = normalizeNumber(dec(f[0]));
-  const kind: PassKind = f[1] === 'v' ? 'vehicle' : 'passenger';
+  const kind = Object.hasOwn(KIND_OF, f[1]) ? KIND_OF[f[1]] : undefined;
   const total = int10(f[3]);
   const editedAt = int36(f[6]) * 1000;
-  need(!!number && (f[1] === 'v' || f[1] === 'p') && total >= 1 && total <= 999 && Number.isFinite(editedAt));
+  need(!!number && !!kind && (version >= 2 || kind !== 'other') && total >= minTotal(kind) && total <= 999 && Number.isFinite(editedAt));
+  const notes = version >= 2 ? cleanNotes(dec(f[8])) : '';
+  const photo = version >= 2 ? dec(f[9]) : '';
+  need(!photo || isPhotoId(photo));
   let expires: string | null = null;
   if (f[4]) {
     expires = f[4].replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3');
@@ -157,7 +172,7 @@ function decodePass(text: string, names: string[], now: Date, newId: () => strin
   return {
     id: newId(),
     kind,
-    name: dec(f[2]).trim().slice(0, 60) || (kind === 'vehicle' ? 'Vehicle pass' : 'Passenger pass'),
+    name: dec(f[2]).trim().slice(0, 60) || defaultName(kind),
     number,
     total,
     expires,
@@ -165,6 +180,8 @@ function decodePass(text: string, names: string[], now: Date, newId: () => strin
     events,
     createdAt: now.getTime(),
     editedAt,
+    ...(notes ? { notes } : {}),
+    ...(photo ? { photo } : {}),
   };
 }
 
@@ -174,10 +191,10 @@ export function decodeSync(payload: string, now: Date, newId: () => string): Syn
   need(parts.length >= 3);
   const [version, index, count] = parts[0].split('.').map(int10);
   if (version > SYNC_VERSION) throw new SyncError('That code comes from a newer version of Family Passes. Update this phone’s app and try again.');
-  need(version === SYNC_VERSION && index >= 1 && count >= index);
+  need(version >= 1 && index >= 1 && count >= index);
   try {
     const names = parts[1].split('-').map((n) => dec(n).slice(0, 40));
-    return { sender: names[0], index, count, passes: parts.slice(2).map((p) => decodePass(p, names, now, newId)) };
+    return { sender: names[0], index, count, passes: parts.slice(2).map((p) => decodePass(p, names, now, newId, version)) };
   } catch (err) {
     if (err instanceof SyncError) throw err;
     throw new SyncError('That code is damaged or isn’t a Family Passes code.'); // malformed percent-encoding

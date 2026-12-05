@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatDate, formatDay, relativeTime, timeLeft } from './format';
+import { formatDate, formatDay, megabytes, relativeTime, timeLeft } from './format';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -54,5 +54,15 @@ describe('dates', () => {
   it('names the day of a moment', () => {
     expect(formatDay(NOW)).toContain('2026');
     expect(formatDay(NOW)).toBe(formatDate('2026-12-04')); // the tests run in UTC
+  });
+});
+
+describe('megabytes', () => {
+  it('keeps one decimal place for small amounts', () => {
+    expect(megabytes(0)).toBe('0 MB');
+    expect(megabytes(300_000)).toBe('0.3 MB');
+    expect(megabytes(9.94 * 1024 * 1024)).toBe('9.9 MB');
+    expect(megabytes(25 * 1024 * 1024)).toBe('25 MB');
+    expect(megabytes(12.6 * 1024 * 1024)).toBe('13 MB');
   });
 });

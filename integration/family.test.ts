@@ -80,6 +80,8 @@ const fields = (over: Partial<PassFields>): PassFields => ({
   remaining: 20,
   expires: '2027-04-03',
   order: '20261204-00000001',
+  notes: '',
+  photo: null,
   ...over,
 });
 

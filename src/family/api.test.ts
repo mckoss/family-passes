@@ -143,3 +143,30 @@ describe('family API client', () => {
     expect(seen).toEqual([undefined, 'https://passes.example/api/health']);
   });
 });
+
+describe('photos', () => {
+  const ID = 'AAAAAAAAAAAAAAAAAAAAAA';
+  const bytes = Uint8Array.of(0, 255, 1, 2, 3);
+
+  it('stores, lists, reads back and deletes encrypted photos', async () => {
+    const session = await family();
+    await api.putBlob(session, ID, bytes);
+    expect(server.log.at(-1)).toMatchObject({ method: 'PUT', url: `/api/families/${CHANNEL}/blobs/${ID}`, body: null, bytes });
+    // Sent again, it changes nothing: that is what makes a retry safe.
+    await api.putBlob(session, ID, Uint8Array.of(9));
+    expect(await api.getBlob(session, ID)).toEqual(bytes);
+    expect(await api.blobs(session)).toEqual({ blobs: [{ id: ID, size: 5 }], used: 5, limit: 25 * 1024 * 1024 });
+    await api.deleteBlob(session, ID);
+    await api.deleteBlob(session, ID);
+    expect(await failure(api.getBlob(session, ID))).toMatchObject({ status: 404, code: 'not_found' });
+  });
+
+  it('reports a full family, an oversized photo and a stranger', async () => {
+    const session = await family();
+    server.storageLimit = 4;
+    expect(await failure(api.putBlob(session, ID, bytes))).toMatchObject({ status: 409, code: 'storage_full' });
+    expect(await failure(api.putBlob(session, ID, new Uint8Array(512 * 1024 + 1)))).toMatchObject({ status: 413, code: 'too_large' });
+    expect(await failure(api.blobs({ ...session, token: 'nope' }))).toMatchObject({ status: 401 });
+    expect(await failure(api.getBlob({ ...session, token: 'nope' }, ID))).toMatchObject({ status: 401 });
+  });
+});

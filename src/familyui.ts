@@ -18,7 +18,7 @@ import {
   type JoinKind,
   type StatusView,
 } from './familytext';
-import { formatDay, timeLeft } from './format';
+import { formatDay, megabytes, timeLeft } from './format';
 import { qrSvg } from './qr';
 import { extractPayload } from './sync';
 
@@ -226,6 +226,7 @@ export function initFamilyUi(deps: FamilyUiDeps): FamilyUi {
   let recovery: { exists: boolean; createdAt: number | null } | null = null;
   let recoveryError = '';
   let recoveryRun = 0;
+  let storageRun = 0;
 
   function renderPhones(): void {
     const now = Date.now();
@@ -318,11 +319,28 @@ export function initFamilyUi(deps: FamilyUiDeps): FamilyUi {
     renderRecovery();
   }
 
+  /** How much of its storage the family uses. Left out when it can't be found out: it is only for information. */
+  async function loadStorage(): Promise<void> {
+    const line = $('family-storage');
+    const engine = deps.engine();
+    if (engine.status().state !== 'active') return;
+    const mine = ++storageRun;
+    try {
+      const { used, limit } = await engine.storage();
+      if (mine !== storageRun) return;
+      line.textContent = `Storage: ${megabytes(used)} of ${megabytes(limit)} used, by the family’s history and photos.`;
+      line.hidden = false;
+    } catch {
+      if (mine === storageRun) line.hidden = true;
+    }
+  }
+
   /** Fetch what the active dialog lists. The rest of it works without. */
   function loadLists(): void {
     listedAt = deps.engine().status().lastSyncAt;
     void loadPhones();
     void loadRecovery();
+    void loadStorage();
   }
 
   function open(): void {

@@ -14,6 +14,8 @@ export interface FakeRequest {
   url: string;
   authorization: string | null;
   body: string | null;
+  /** The body of a photo upload, which is bytes, not text. */
+  bytes?: Uint8Array;
 }
 
 /** One phone's connection to the fake server, with switches to break it. */
@@ -38,6 +40,7 @@ interface Channel {
   invites: { hash: string; expiresAt: number; used: boolean }[];
   recovery: { hash: string; createdAt: number } | null;
   events: OutEvent[];
+  blobs: Map<string, Uint8Array>;
 }
 
 const INVITE_MS = 24 * 60 * 60_000;
@@ -47,6 +50,8 @@ const MAX_UPLOAD = 200;
 const MAX_EVENTS = 20_000;
 const MAX_DEVICES = 20;
 const MAX_INVITES = 20;
+const MAX_BLOB = 512 * 1024;
+const MAX_BLOBS = 500;
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}): Response =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
@@ -61,6 +66,8 @@ export class FakeServer {
   pageSize = 500;
   /** When set, the next request is refused with `429` and this many seconds of `Retry-After`. */
   rateLimitNext: number | null = null;
+  /** The most a family may store, events and photos together. The real server's is 25 MB too. */
+  storageLimit = 25 * 1024 * 1024;
 
   private readonly channels = new Map<string, Channel>();
   private readonly now: () => number;
@@ -93,7 +100,8 @@ export class FakeServer {
     const method = init?.method ?? 'GET';
     const authorization = new Headers(init?.headers).get('authorization');
     const body = typeof init?.body === 'string' ? init.body : null;
-    this.log.push({ method, url: url.pathname + url.search, authorization, body });
+    const bytes = init?.body instanceof Uint8Array ? new Uint8Array(init.body) : null;
+    this.log.push({ method, url: url.pathname + url.search, authorization, body, ...(bytes ? { bytes } : {}) });
     if (this.rateLimitNext !== null) {
       const wait = this.rateLimitNext;
       this.rateLimitNext = null;
@@ -108,10 +116,26 @@ export class FakeServer {
         return fail(400, 'bad_request');
       }
     }
-    return this.route(method, url, authorization, isObj(data) ? data : {});
+    return this.route(method, url, authorization, isObj(data) ? data : {}, bytes);
   };
 
-  private async route(method: string, url: URL, authorization: string | null, body: Record<string, unknown>): Promise<Response> {
+  /** The encrypted photos a family has stored, by ID: for tests to look at what the server holds. */
+  blobsOf(channel: string): Map<string, Uint8Array> {
+    return this.channels.get(channel)?.blobs ?? new Map();
+  }
+
+  private used(channel: Channel): number {
+    const events = channel.events.reduce((n, e) => n + e.data.length, 0);
+    return [...channel.blobs.values()].reduce((n, b) => n + b.length, events);
+  }
+
+  private async route(
+    method: string,
+    url: URL,
+    authorization: string | null,
+    body: Record<string, unknown>,
+    bytes: Uint8Array | null,
+  ): Promise<Response> {
     const [api, top, channelId, what, id, ...rest] = url.pathname.split('/').slice(1);
     if (api !== 'api' || rest.length) return fail(404, 'not_found');
     if (top === 'health' && channelId === undefined && method === 'GET') return json(200, { ok: true, version: '0.0.0-fake' });
@@ -122,7 +146,7 @@ export class FakeServer {
       const { channel } = body;
       if (typeof channel !== 'string' || !/^[0-9a-f]{32}$/.test(channel)) return fail(400, 'bad_request');
       if (this.channels.has(channel)) return fail(409, 'exists');
-      const created: Channel = { devices: [], invites: [], recovery: null, events: [] };
+      const created: Channel = { devices: [], invites: [], recovery: null, events: [], blobs: new Map() };
       this.channels.set(channel, created);
       return json(201, await this.addDevice(created, 'create'));
     }
@@ -183,6 +207,7 @@ export class FakeServer {
           if (![...channel.events, ...fresh].some((x) => x.id === id)) fresh.push({ id, data });
         }
         if (channel.events.length + fresh.length > MAX_EVENTS) return fail(409, 'channel_full');
+        if (this.used(channel) + fresh.reduce((n, e) => n + e.data.length, 0) > this.storageLimit) return fail(409, 'storage_full');
         channel.events.push(...fresh);
         device.lastSeenAt = this.now();
         return json(200, { seq: channel.events.length });
@@ -196,6 +221,30 @@ export class FakeServer {
         channel.devices = channel.devices.filter((d) => d.id !== id);
         return done();
       }
+      case 'GET blobs':
+        return json(200, {
+          blobs: [...channel.blobs].map(([blobId, data]) => ({ id: blobId, size: data.length })),
+          used: this.used(channel),
+          limit: this.storageLimit,
+        });
+      case 'PUT blobs/:id': {
+        if (!/^[A-Za-z0-9_-]{22}$/.test(id) || !bytes || bytes.length === 0) return fail(400, 'bad_request');
+        if (bytes.length > MAX_BLOB) return fail(413, 'too_large');
+        const there = channel.blobs.get(id);
+        if (there) return json(200, { size: there.length });
+        if (channel.blobs.size >= MAX_BLOBS || this.used(channel) + bytes.length > this.storageLimit) return fail(409, 'storage_full');
+        channel.blobs.set(id, bytes);
+        device.lastSeenAt = this.now();
+        return json(201, { size: bytes.length });
+      }
+      case 'GET blobs/:id': {
+        const data = channel.blobs.get(id);
+        if (!data) return fail(404, 'not_found');
+        return new Response(new Uint8Array(data), { status: 200, headers: { 'content-type': 'application/octet-stream' } });
+      }
+      case 'DELETE blobs/:id':
+        channel.blobs.delete(id);
+        return done();
       default:
         return fail(404, 'not_found');
     }

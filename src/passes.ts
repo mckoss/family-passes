@@ -5,12 +5,43 @@
 // corrected), so that two phones which each recorded rides on the same pass can merge their
 // histories and arrive at the same count.
 
-export type PassKind = 'vehicle' | 'passenger';
+/** The two kinds of ferry pass, and 'other' for any other pass: a membership, a punch card. */
+export type PassKind = 'vehicle' | 'passenger' | 'other';
 
-/** Rides on a new WSF multi-ride pass. */
-export const DEFAULT_RIDES: Record<PassKind, number> = { vehicle: 20, passenger: 10 };
+/** Rides on a new WSF multi-ride pass. Another pass isn't counted unless the person says so. */
+export const DEFAULT_RIDES: Record<PassKind, number> = { vehicle: 20, passenger: 10, other: 0 };
 
-export const KIND_LABEL: Record<PassKind, string> = { vehicle: 'Vehicle', passenger: 'Passenger' };
+export const KIND_LABEL: Record<PassKind, string> = { vehicle: 'Vehicle', passenger: 'Passenger', other: 'Other pass' };
+
+/** A ferry pass always has rides on it. Another pass may have no count at all, which is a total of 0. */
+export const minTotal = (kind: PassKind): number => (kind === 'other' ? 0 : 1);
+
+/** Whether the pass has a count of rides or uses to keep. */
+export const isCounted = (p: Pick<Pass, 'total'>): boolean => p.total > 0;
+
+/**
+ * A pass with no code of its own (a card that is only shown, say) still needs something to be
+ * known by, because phones match passes by number. It gets a made-up number starting with this,
+ * which is never shown or drawn as a code.
+ */
+export const NO_CODE = 'nocode-';
+
+/** Whether the pass's number is a real one, to show and to draw as a QR code. */
+export const hasCode = (p: Pick<Pass, 'number'>): boolean => !p.number.startsWith(NO_CODE);
+
+/** The longest notes kept on a pass, in characters. */
+export const MAX_NOTES = 500;
+
+/** Notes as stored: plain lines of text, trimmed, at most `MAX_NOTES` characters. */
+export function cleanNotes(v: unknown): string {
+  if (typeof v !== 'string') return '';
+  // Line breaks are kept; other control characters have no business in a note.
+  const text = v.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, '');
+  return text.trim().slice(0, MAX_NOTES).trim();
+}
+
+/** A photo's ID: 16 random bytes as base64url. The picture itself is kept apart from the pass. */
+export const isPhotoId = (v: unknown): v is string => typeof v === 'string' && /^[A-Za-z0-9_-]{22}$/.test(v);
 
 export interface RideEvent {
   /** When, in ms since the epoch, on a whole second. With `by`, this identifies the event. */
@@ -44,6 +75,10 @@ export interface Pass {
   editedAt: number;
   /** The name of the person who added the pass, if known. */
   addedBy?: string;
+  /** Anything else worth keeping with the pass: a member name, a level, where it is accepted. */
+  notes?: string;
+  /** The ID of the pass's photo, if it has one. */
+  photo?: string;
 }
 
 /** What the add/edit form collects. `remaining` becomes a 'set' event when it differs. */
@@ -55,6 +90,9 @@ export interface PassFields {
   remaining: number;
   expires: string | null;
   order: string;
+  notes: string;
+  /** The ID of the pass's photo, or null for none. */
+  photo: string | null;
 }
 
 /** A pass number as typed or pasted: all white space removed. Nothing else is changed. */
@@ -68,7 +106,7 @@ export function formatNumber(n: string): string {
 }
 
 export function defaultName(kind: PassKind): string {
-  return kind === 'vehicle' ? 'Vehicle pass' : 'Passenger pass';
+  return kind === 'vehicle' ? 'Vehicle pass' : kind === 'passenger' ? 'Passenger pass' : 'Pass';
 }
 
 export function clampCount(n: number, lo = 0, hi = 999): number {
@@ -120,26 +158,43 @@ function addEvent(p: Pass, type: RideEvent['type'], n: number, now: Date, by: st
   return { ...p, events: sortEvents([...p.events, { at, by, type, n }]) };
 }
 
-function cleanFields(f: PassFields): Omit<PassFields, 'remaining'> {
-  return {
+type Details = Pick<Pass, 'kind' | 'name' | 'number' | 'total' | 'expires' | 'order' | 'notes' | 'photo'>;
+
+/** `p` with these notes and this photo; a pass without either has no such field at all. */
+function withExtras<T extends Pick<Pass, 'notes' | 'photo'>>(p: T, notes: string | undefined, photo: string | undefined): T {
+  const { notes: _notes, photo: _photo, ...rest } = p;
+  return { ...rest, ...(notes ? { notes } : {}), ...(photo ? { photo } : {}) } as T;
+}
+
+/** The form's fields as a pass keeps them. `id` is the pass's own, which names a pass without a code. */
+function cleanFields(f: PassFields, id: string, was?: Pass): Details {
+  const typed = normalizeNumber(f.number);
+  // Only a pass that isn't a ferry pass can be without a code. It keeps the stand-in it has.
+  const number = typed || (f.kind !== 'other' ? '' : was && !hasCode(was) ? was.number : `${NO_CODE}${id}`);
+  const details: Details = {
     kind: f.kind,
     name: f.name.trim() || defaultName(f.kind),
-    number: normalizeNumber(f.number),
-    total: clampCount(f.total, 1),
+    number,
+    total: clampCount(f.total, minTotal(f.kind)),
     expires: f.expires && isIsoDate(f.expires) ? f.expires : null,
-    order: f.order.trim(),
+    order: f.kind === 'other' ? '' : f.order.trim(),
   };
+  return withExtras(details, cleanNotes(f.notes) || undefined, isPhotoId(f.photo) ? f.photo : undefined);
 }
 
 export function createPass(fields: PassFields, now: Date, id: string, by: string): Pass {
-  const p: Pass = { id, ...cleanFields(fields), events: [], createdAt: now.getTime(), editedAt: now.getTime(), ...(by ? { addedBy: by } : {}) };
+  const p: Pass = { id, ...cleanFields(fields, id), events: [], createdAt: now.getTime(), editedAt: now.getTime(), ...(by ? { addedBy: by } : {}) };
+  // A pass that isn't counted has no count to set.
+  if (!isCounted(p)) return p;
   const left = clampCount(fields.remaining);
   return left === p.total ? p : addEvent(p, 'set', left, now, by);
 }
 
 /** Apply edited fields. A changed ride count is recorded as a correction, so it can be seen and undone. */
 export function editPass(p: Pass, fields: PassFields, now: Date, by: string): Pass {
-  const next: Pass = { ...p, ...cleanFields(fields), editedAt: now.getTime() };
+  const details = cleanFields(fields, p.id, p);
+  const next: Pass = withExtras({ ...p, ...details, editedAt: now.getTime() }, details.notes, details.photo);
+  if (!isCounted(next)) return next;
   // Compared after the new total applies, so the pass always ends up with the count in the form.
   const left = clampCount(fields.remaining);
   return left === remainingOf(next) ? next : addEvent(next, 'set', left, now, by);
@@ -207,8 +262,8 @@ export function mergePass(local: Pass, incoming: Pass): { pass: Pass; changed: b
   }
   let pass: Pass = changed ? { ...local, events: sortEvents([...byKey.values()]) } : local;
   if (incoming.editedAt > local.editedAt) {
-    const { kind, name, total, expires, order, editedAt } = incoming;
-    pass = { ...pass, kind, name, total, expires, order, editedAt };
+    const { kind, name, total, expires, order, editedAt, notes, photo } = incoming;
+    pass = withExtras({ ...pass, kind, name, total, expires, order, editedAt }, notes, photo);
     changed = true;
   }
   const { createdAt, addedBy } = firstAdded(local, incoming);
@@ -307,9 +362,14 @@ export function rides(n: number): string {
   return `${n} ${n === 1 ? 'ride' : 'rides'}`;
 }
 
-/** Passes in the order they are listed: vehicle passes first, then by when they were added. */
+/** "3 rides" on a ferry pass, "3 uses" on any other. */
+export function countText(kind: PassKind, n: number): string {
+  return kind === 'other' ? `${n} ${n === 1 ? 'use' : 'uses'}` : rides(n);
+}
+
+const KIND_ORDER: Record<PassKind, number> = { vehicle: 0, passenger: 1, other: 2 };
+
+/** Passes in the order they are listed: vehicle passes, passenger passes, then the rest, each by when they were added. */
 export function sortPasses(passes: Pass[]): Pass[] {
-  return [...passes].sort(
-    (a, b) => Number(b.kind === 'vehicle') - Number(a.kind === 'vehicle') || a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1),
-  );
+  return [...passes].sort((a, b) => KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1));
 }

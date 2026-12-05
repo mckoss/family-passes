@@ -8,12 +8,36 @@
 
 import type { Pass } from '../passes';
 import { cleanUser, isObj, time } from '../store';
-import { ApiError, familyApi, type FamilyApi, type InviteKind, type JoinedVia, type OutEvent, type Session } from './api';
-import { CryptoError, decryptOp, deriveKeys, encryptOp, newCode, newEventId, newFamilyKey, sha256Hex, type FamilyKeys } from './crypto';
+import { ApiError, familyApi, type FamilyApi, type InviteKind, type JoinedVia, type OutEvent, type Session, type Usage } from './api';
+import {
+  CryptoError,
+  decryptBlob,
+  decryptOp,
+  deriveKeys,
+  encryptBlob,
+  encryptOp,
+  newCode,
+  newEventId,
+  newFamilyKey,
+  sha256Hex,
+  type FamilyKeys,
+} from './crypto';
 import { applyOp, diffOps, own, readOp, type DeviceNames, type FamilyState, type Op, type Shadow, type Tombstones } from './ops';
 
 /** Where the engine keeps its state. */
 export const FAMILY_STORAGE_KEY = 'family.v1';
+
+/**
+ * Where the app keeps the passes' photos on this phone. The engine reads them to share them and
+ * adds the ones other phones shared; throwing away a photo no pass uses any more is the app's job.
+ */
+export interface PhotoStore {
+  /** The IDs of the photos kept on this phone. */
+  list(): Promise<string[]>;
+  /** A photo's bytes, or null if this phone doesn't have it. */
+  get(id: string): Promise<Uint8Array | null>;
+  put(id: string, bytes: Uint8Array): Promise<void>;
+}
 
 export interface EngineDeps {
   /** The network. Handed on as it is: `window.fetch` works. */
@@ -36,8 +60,10 @@ export interface EngineDeps {
   getUser: () => string;
   /** An id for a pass that is new to this phone. */
   newId: () => string;
-  /** The status or the passes changed: time to draw again. */
+  /** The status or the passes changed, or a photo arrived: time to draw again. */
   onChange: () => void;
+  /** The passes' photos. Without it, photos are neither sent nor fetched. */
+  photos?: PhotoStore;
 }
 
 export interface FamilyStatus {
@@ -74,6 +100,7 @@ export type FamilyErrorCode =
   | 'network'
   | 'rate_limited'
   | 'channel_full'
+  | 'storage_full'
   | 'server'
   | 'not_saved'
   | 'failed';
@@ -99,6 +126,7 @@ const MESSAGES: Record<FamilyErrorCode, string> = {
   network: 'Couldn’t reach the server',
   rate_limited: 'Too many tries: wait a minute',
   channel_full: 'The family’s history is full',
+  storage_full: 'The family’s storage is full: delete a pass with a photo to make room',
   server: 'The server had a problem',
   not_saved: 'Couldn’t save the family’s changes on this phone',
   failed: 'Something went wrong',
@@ -111,7 +139,7 @@ function explain(err: unknown): FamilyError {
   if (!(err instanceof ApiError)) return familyError('failed');
   if (err.status === 0) return familyError('network');
   if (err.status === 401) return familyError('removed');
-  const known = ['invalid_invite', 'not_found', 'too_many_devices', 'rate_limited', 'channel_full'] as const;
+  const known = ['invalid_invite', 'not_found', 'too_many_devices', 'rate_limited', 'channel_full', 'storage_full'] as const;
   return familyError(known.find((code) => code === err.code) ?? 'server');
 }
 
@@ -151,6 +179,13 @@ interface Membership {
   lastSyncAt: number | null;
   /** The name last sent in a `device` op; null before the first. */
   announced: string | null;
+  /** IDs of photos of this phone's passes that the server is known to hold. */
+  photosUp: string[];
+  /**
+   * Photos the server holds that no pass here uses, by ID, with when this phone first saw that.
+   * They may belong to a pass another phone is still sending, so they are left alone for a day.
+   */
+  strays: Record<string, number>;
 }
 
 const isTime = (v: unknown): v is number => time(v, -1) >= 0;
@@ -171,6 +206,9 @@ function readStored(raw: string | null): Membership | 'removed' | null {
   if (!isObj(v)) return null;
   if (v.removed === true) return 'removed';
   const { key, channel, deviceId, token, cursor, shadow, tombstones, deviceNames, outbox, lastSyncAt, announced } = v;
+  // Kept by versions since photos were added; a state from before has none, which is right.
+  const photosUp = Array.isArray(v.photosUp) ? v.photosUp.filter(isStr) : [];
+  const strays = all(v.strays, isTime) ? (v.strays as Record<string, number>) : {};
   const ok =
     isStr(key) &&
     /^[A-Za-z0-9_-]{43}$/.test(key) &&
@@ -188,7 +226,8 @@ function readStored(raw: string | null): Membership | 'removed' | null {
     outbox.every(isOutEvent) &&
     (lastSyncAt === null || isTime(lastSyncAt)) &&
     (announced === null || isStr(announced));
-  return ok ? ({ key, channel, deviceId, token, cursor, shadow, tombstones, deviceNames, outbox, lastSyncAt, announced } as Membership) : null;
+  if (!ok) return null;
+  return { key, channel, deviceId, token, cursor, shadow, tombstones, deviceNames, outbox, lastSyncAt, announced, photosUp, strays } as Membership;
 }
 
 // ---------- limits ----------
@@ -203,6 +242,8 @@ const INVITE_MS = 24 * 60 * 60_000;
  * the cap only keeps a fault from turning into an endless stream of requests.
  */
 const MAX_ROUNDS = 8;
+/** How long a photo on the server that no pass uses is left alone before this phone deletes it. */
+const STRAY_MS = 24 * 60 * 60_000;
 
 /** The events at the front of the outbox that fit in one upload. */
 function firstBatch(outbox: OutEvent[]): OutEvent[] {
@@ -236,6 +277,8 @@ export class FamilyEngine {
   private error: string | null = null;
   /** The end of the queue of changes to `member`: see `exclusive`. */
   private tail: Promise<unknown> = Promise.resolve();
+  /** Whether the server's list of photos has been read since the app started. */
+  private listed = false;
 
   constructor(deps: EngineDeps) {
     this.deps = deps;
@@ -377,6 +420,12 @@ export class FamilyEngine {
     return this.call((s) => this.api.cancelRecovery(s));
   }
 
+  /** How much of the family's storage is used, in bytes: its history and its photos together. */
+  async storage(): Promise<Usage> {
+    const { used, limit } = await this.call((s) => this.api.blobs(s));
+    return { used, limit };
+  }
+
   // ---------- joining and leaving ----------
 
   private membership(): Membership {
@@ -397,7 +446,7 @@ export class FamilyEngine {
       const res = await register(keys.channel);
       this.keys = Promise.resolve(keys);
       const { deviceId, token } = res;
-      const nothing = { cursor: 0, shadow: {}, tombstones: {}, deviceNames: {}, outbox: [], lastSyncAt: null, announced: null };
+      const nothing = { cursor: 0, shadow: {}, tombstones: {}, deviceNames: {}, outbox: [], lastSyncAt: null, announced: null, photosUp: [], strays: {} };
       this.member = { key, channel: keys.channel, deviceId, token, ...nothing };
       this.removed = false;
       this.error = null;
@@ -418,6 +467,7 @@ export class FamilyEngine {
       if (this.member?.token !== token) return;
       this.member = null;
       this.keys = null;
+      this.listed = false;
       this.removed = removed;
       this.error = null;
       this.persist();
@@ -527,6 +577,8 @@ export class FamilyEngine {
         if (!this.again && !this.current(token)?.outbox.length) break;
       }
       if (token) await this.update(token, (m) => ({ ...m, lastSyncAt: this.deps.now() }));
+      // The passes are in step. Their photos follow: a photo that can't be sent is no reason to hold up a ride.
+      if (token) await this.photos(token);
       this.error = null;
     } catch (err) {
       // No second try straight after a failure, whoever asked for one: it would only fail again,
@@ -637,4 +689,92 @@ export class FamilyEngine {
       if (!page.more || this.current(token)?.cursor === m.cursor) return;
     }
   }
+
+  // ---------- photos ----------
+
+  /**
+   * Bring the family's photos and this phone's in step. A pass names its photo by ID; the picture
+   * is stored apart, encrypted, under that ID. So: send the photos of this phone's passes that the
+   * server lacks, fetch the ones this phone lacks, and delete from the server the ones no pass
+   * uses any more.
+   *
+   * Once each time the app starts, the server's own list is read first. That is how a photo lost
+   * from the server is noticed and sent again by a phone that still has it, and how photos left
+   * behind (by a phone that was lost before it could tidy up, say) are found.
+   */
+  private async photos(token: string): Promise<void> {
+    const store = this.deps.photos;
+    const first = this.current(token);
+    if (!store || !first) return;
+    const s = session(first);
+    const keys = await this.keysOf(first);
+    const wanted = new Set(this.deps.getPasses().flatMap((p) => (p.photo ? [p.photo] : [])));
+
+    if (!this.listed && (wanted.size || first.photosUp.length || Object.keys(first.strays).length)) {
+      const there = new Set((await this.api.blobs(s)).blobs.map((b) => b.id));
+      const now = this.deps.now();
+      await this.update(token, (m) => {
+        const up = new Set(m.photosUp);
+        const strays: Record<string, number> = {};
+        for (const id of there) if (!wanted.has(id) && !up.has(id)) strays[id] = own(m.strays, id) ?? now;
+        return { ...m, photosUp: [...there].filter((id) => up.has(id) || wanted.has(id)), strays };
+      });
+      this.listed = true;
+    }
+
+    // Photos no pass uses any more: at once if this phone knew them as a pass's photo, and after a
+    // day if it never did, because then they may be the photo of a pass still on its way here.
+    const m = this.current(token);
+    if (!m) return;
+    const now = this.deps.now();
+    const stale = Object.entries(m.strays).flatMap(([id, since]) => (now - since >= STRAY_MS ? [id] : []));
+    for (const id of [...m.photosUp, ...stale]) {
+      if (wanted.has(id)) continue;
+      await this.api.deleteBlob(s, id);
+      await this.update(token, (x) => ({ ...x, photosUp: x.photosUp.filter((y) => y !== id), strays: without(x.strays, id) }));
+    }
+
+    const local = new Set(await store.list());
+    const up = new Set(this.current(token)?.photosUp);
+    let refused: ApiError | null = null;
+    let arrived = false;
+    for (const id of wanted) {
+      if (!this.current(token)) return;
+      if (local.has(id)) {
+        if (up.has(id) || refused) continue;
+        const bytes = await store.get(id);
+        if (!bytes) continue;
+        try {
+          await this.api.putBlob(s, id, await encryptBlob(keys, id, bytes));
+        } catch (err) {
+          // Full, or too big: the same would happen to the next one. The fetching below still goes ahead.
+          if (!isRefusal(err)) throw err;
+          refused = err;
+          continue;
+        }
+      } else {
+        let sealed: Uint8Array;
+        try {
+          sealed = await this.api.getBlob(s, id);
+        } catch (err) {
+          // Not there yet: the phone that has it sends it after the pass, or hasn't been online since.
+          if (err instanceof ApiError && err.status === 404) continue;
+          throw err;
+        }
+        try {
+          await store.put(id, await decryptBlob(keys, id, sealed));
+        } catch (err) {
+          if (err instanceof CryptoError) continue; // not a photo this family encrypted
+          throw familyError('not_saved');
+        }
+        arrived = true;
+      }
+      await this.update(token, (x) => (x.photosUp.includes(id) ? x : { ...x, photosUp: [...x.photosUp, id], strays: without(x.strays, id) }));
+    }
+    if (arrived) this.deps.onChange();
+    if (refused) throw refused;
+  }
 }
+
+const without = <T>(record: Record<string, T>, key: string): Record<string, T> =>
+  Object.fromEntries(Object.entries(record).filter(([k]) => k !== key));

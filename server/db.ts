@@ -1,5 +1,6 @@
 // Storage for family sync, on SQLite. Everything here is opaque to the server: channel and device
-// IDs, hashes of tokens and codes, and encrypted event blobs. See docs/family-protocol.md.
+// IDs, hashes of tokens and codes, encrypted events and encrypted photos ("blobs"). See
+// docs/family-protocol.md.
 //
 // node:sqlite is synchronous, so each method runs to completion before another request is looked
 // at; transactions are there so that a crash cannot leave half of a change behind.
@@ -32,7 +33,15 @@ export interface StoredEvent extends NewEvent {
   seq: number;
 }
 
+export interface BlobInfo {
+  id: string;
+  /** In bytes. */
+  size: number;
+}
+
 export type JoinResult = InviteKind | 'invalid_invite' | 'too_many_devices';
+/** Why something was not stored: the channel has too many events, or too many bytes or blobs. */
+export type Full = 'channel_full' | 'storage_full';
 
 /** One entry per schema version; a database is brought forward by running the ones it lacks. */
 const MIGRATIONS = [
@@ -69,9 +78,29 @@ const MIGRATIONS = [
      UNIQUE (channel, id)
    ) STRICT, WITHOUT ROWID;
    CREATE INDEX channels_activity ON channels (last_activity_at);`,
+
+  // `seq` runs across all channels and gives the order in which blobs were stored. Unlike events
+  // this is an ordinary rowid table, which is what SQLite advises for rows this large; `data` is
+  // last so that the other columns can be read without it.
+  `CREATE TABLE blobs (
+     seq INTEGER PRIMARY KEY,
+     channel TEXT NOT NULL REFERENCES channels (id) ON DELETE CASCADE,
+     id TEXT NOT NULL,
+     received_at INTEGER NOT NULL,
+     data BLOB NOT NULL,
+     UNIQUE (channel, id)
+   ) STRICT;`,
 ];
 
-const CHANNEL_FULL = Symbol('channel full');
+/** Thrown inside a transaction to undo it; the method that threw it returns `reason` instead. */
+class Refused extends Error {
+  readonly reason: Full;
+
+  constructor(reason: Full) {
+    super(reason);
+    this.reason = reason;
+  }
+}
 
 export type Store = ReturnType<typeof openStore>;
 
@@ -144,7 +173,28 @@ export function openStore(path: string) {
        ON CONFLICT (channel, id) DO NOTHING`,
     ),
     events: db.prepare('SELECT seq, id, data FROM events WHERE channel = ? AND seq > ? ORDER BY seq LIMIT ?'),
+
+    // octet_length takes a value's size from its row header, so neither sum reads a blob's bytes.
+    usage: db.prepare(
+      `SELECT (SELECT COALESCE(SUM(octet_length(data)), 0) FROM events WHERE channel = ?1)
+            + (SELECT COALESCE(SUM(octet_length(data)), 0) FROM blobs WHERE channel = ?1) AS bytes`,
+    ),
+    blobSize: db.prepare('SELECT octet_length(data) AS size FROM blobs WHERE channel = ? AND id = ?'),
+    blobCount: db.prepare('SELECT COUNT(*) AS n FROM blobs WHERE channel = ?'),
+    addBlob: db.prepare('INSERT INTO blobs (channel, id, received_at, data) VALUES (?, ?, ?, ?)'),
+    blob: db.prepare('SELECT data FROM blobs WHERE channel = ? AND id = ?'),
+    blobs: db.prepare('SELECT id, octet_length(data) AS size FROM blobs WHERE channel = ? ORDER BY seq'),
+    deleteBlob: db.prepare('DELETE FROM blobs WHERE channel = ? AND id = ?'),
   };
+
+  /**
+   * The bytes a channel holds: the `data` of all its events plus all its blobs. Always counted from
+   * the rows themselves, so there is no total to keep in step, and channels from before blobs
+   * existed need nothing done to them. A channel at its limits takes a few milliseconds.
+   */
+  function usage(channel: string): number {
+    return (q.usage.get(channel) as { bytes: number }).bytes;
+  }
 
   return {
     hasChannel(channel: string): boolean {
@@ -174,7 +224,7 @@ export function openStore(path: string) {
       return q.deleteDevice.run(channel, id).changes === 1;
     },
 
-    /** Records that a device read or wrote events, which also counts as activity in the channel. */
+    /** Records that a device read or wrote events or blobs, which also counts as activity in the channel. */
     touch(channel: string, deviceId: string, now: number): void {
       tx(() => {
         q.seen.run(now, channel, deviceId);
@@ -228,27 +278,72 @@ export function openStore(path: string) {
 
     /**
      * Appends the events the channel does not have yet (by `id`), numbering them from the channel's
-     * latest `seq`. Returns that latest `seq` afterwards, or null, having stored nothing, when the
-     * channel would then hold more than `cap` events.
+     * latest `seq`. Returns that latest `seq` afterwards. When the channel would then hold more than
+     * `cap` events or more than `maxBytes` bytes, stores nothing and says which.
      */
-    addEvents(channel: string, events: NewEvent[], now: number, cap: number): number | null {
+    addEvents(channel: string, events: NewEvent[], now: number, cap: number, maxBytes: number): number | Full {
       try {
         return tx(() => {
           let { seq } = q.lastSeq.get(channel) as { seq: number };
+          let added = 0;
           for (const e of events) {
-            if (q.addEvent.run(channel, seq + 1, e.id, e.data, now).changes === 1) seq++;
+            if (q.addEvent.run(channel, seq + 1, e.id, e.data, now).changes === 1) {
+              seq++;
+              added++;
+            }
           }
-          if (events.length > 0 && seq > cap) throw CHANNEL_FULL;
+          if (events.length > 0 && seq > cap) throw new Refused('channel_full');
+          // Only when something was added, so that a retry of stored events is fine in a full channel.
+          if (added > 0 && usage(channel) > maxBytes) throw new Refused('storage_full');
           return seq;
         });
       } catch (err) {
-        if (err === CHANNEL_FULL) return null;
+        if (err instanceof Refused) return err.reason;
         throw err;
       }
     },
 
     eventsAfter(channel: string, after: number, limit: number): StoredEvent[] {
       return q.events.all(channel, after, limit) as unknown as StoredEvent[];
+    },
+
+    /** The bytes the channel's events and blobs take up, which is what its storage limit counts. */
+    usage,
+
+    /**
+     * Stores a blob unless the channel has one with this `id`, which is then left as it is. Returns
+     * the size of the stored blob and whether this call stored it, or null, having stored nothing,
+     * when the channel would then hold more than `maxBlobs` blobs or more than `maxBytes` bytes.
+     */
+    putBlob(
+      channel: string,
+      id: string,
+      data: Uint8Array,
+      now: number,
+      maxBlobs: number,
+      maxBytes: number,
+    ): { size: number; created: boolean } | null {
+      return tx(() => {
+        const stored = q.blobSize.get(channel, id) as { size: number } | undefined;
+        if (stored) return { size: stored.size, created: false };
+        if ((q.blobCount.get(channel) as { n: number }).n >= maxBlobs) return null;
+        if (usage(channel) + data.length > maxBytes) return null;
+        q.addBlob.run(channel, id, now, data);
+        return { size: data.length, created: true };
+      });
+    },
+
+    blob(channel: string, id: string): Uint8Array | undefined {
+      return (q.blob.get(channel, id) as { data: Uint8Array } | undefined)?.data;
+    },
+
+    /** The channel's blobs, oldest first. */
+    blobs(channel: string): BlobInfo[] {
+      return q.blobs.all(channel) as unknown as BlobInfo[];
+    },
+
+    deleteBlob(channel: string, id: string): void {
+      q.deleteBlob.run(channel, id);
     },
 
     /**

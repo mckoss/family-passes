@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>Family Passes</title>
-    <meta name="description" content="Keep the family’s ferry passes on everyone’s phone: show the code at the kiosk and count the rides left, together. Works offline; what is shared online is encrypted on your phones." />
+    <meta name="description" content="Keep the family’s passes on everyone’s phone: ferry passes with the rides left counted together, and memberships and other passes with their code or a photo. Works offline; what is shared online is encrypted on your phones." />
     <meta name="theme-color" content="#00694e" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
@@ -58,17 +58,23 @@
       <section id="view-pass" aria-labelledby="pass-name" hidden>
         <nav class="pass-switch" id="pass-switch" aria-label="Switch pass"></nav>
         <div class="present">
-          <div class="qr-card">
+          <div class="qr-card" id="qr-card">
             <div class="qr" id="qr" role="img"></div>
             <button type="button" class="number" id="number" title="Copy pass number"></button>
           </div>
+          <button type="button" class="photo-card" id="photo-open" hidden>
+            <img id="photo-img" alt="" />
+            <span class="visually-hidden">Show the photo full screen</span>
+          </button>
+          <p class="hint" id="photo-missing" hidden></p>
           <h1 class="pass-name" id="pass-name"></h1>
-          <p class="remaining"><strong id="remaining"></strong> <span id="remaining-of"></span></p>
+          <p class="remaining" id="remaining-line"><strong id="remaining"></strong> <span id="remaining-of"></span></p>
           <p class="expiry" id="expiry"></p>
           <p class="expiry" id="bought" hidden></p>
+          <p class="notes" id="notes" hidden></p>
           <p class="notice" id="notice" hidden></p>
 
-          <div class="use-row">
+          <div class="use-row" id="use-row">
             <div class="stepper" id="stepper" role="group" aria-label="Riders">
               <button type="button" class="btn" id="count-down" aria-label="Fewer riders">−</button>
               <output id="count" aria-live="polite">1</output>
@@ -93,7 +99,7 @@
               <ol class="log" id="log" reversed></ol>
               <p class="log-added" id="log-added" hidden></p>
             </div>
-            <p class="hint" id="log-empty">No rides yet. They are listed here with who used them and when.</p>
+            <p class="hint" id="log-empty"></p>
           </section>
         </div>
       </section>
@@ -114,22 +120,25 @@
         <div class="import" id="import">
           <button type="button" class="btn" id="image-btn">Read from a file…</button>
           <input type="file" id="image-file" accept="image/*,.pkpass,application/vnd.apple.pkpass,application/zip,application/octet-stream" hidden />
-          <p class="hint">Choose the file from WSF’s “Add to Apple Wallet” download, or choose or paste a screenshot of the pass. The number, name, rides and expiration date are filled in for you to check.</p>
+          <p class="hint">For a ferry pass, choose the file from WSF’s “Add to Apple Wallet” download, or choose or paste a screenshot of the pass. The number, name, rides and expiration date are filled in for you to check. Any other pass can be typed in below.</p>
           <p class="import-status" id="import-status" role="status" hidden></p>
         </div>
-
-        <label class="field">
-          <span class="label">Pass number</span>
-          <input type="text" id="f-number" inputmode="numeric" spellcheck="false" autocapitalize="off" required />
-        </label>
 
         <fieldset class="field">
           <legend class="label">Type</legend>
           <div class="segmented">
             <label><input type="radio" name="kind" value="vehicle" /><span>Vehicle</span></label>
             <label><input type="radio" name="kind" value="passenger" /><span>Passenger</span></label>
+            <label><input type="radio" name="kind" value="other" /><span>Other</span></label>
           </div>
+          <span class="hint" id="kind-hint" hidden>Any pass that isn’t a ferry pass: a membership, a punch card, a library card.</span>
         </fieldset>
+
+        <label class="field">
+          <span class="label" id="f-number-label">Pass number</span>
+          <input type="text" id="f-number" inputmode="numeric" spellcheck="false" autocapitalize="off" required aria-describedby="f-number-hint" />
+          <span class="hint" id="f-number-hint" hidden>What its QR code holds, or the number printed on it. It is shown as a QR code. Leave it empty if the pass has no number.</span>
+        </label>
 
         <label class="field">
           <span class="label">Name</span>
@@ -138,24 +147,43 @@
 
         <div class="field-row">
           <label class="field">
-            <span class="label">Rides on the pass</span>
-            <input type="number" id="f-total" min="1" max="999" step="1" inputmode="numeric" required />
+            <span class="label" id="f-total-label">Rides on the pass</span>
+            <input type="number" id="f-total" min="1" max="999" step="1" inputmode="numeric" required aria-describedby="f-total-hint" />
           </label>
-          <label class="field">
-            <span class="label">Rides left</span>
+          <label class="field" id="f-remaining-field">
+            <span class="label" id="f-remaining-label">Rides left</span>
             <input type="number" id="f-remaining" min="0" max="999" step="1" inputmode="numeric" required />
           </label>
         </div>
+        <p class="hint field-hint" id="f-total-hint" hidden>Fill this in for a pass with a set number of uses, such as a punch card, and the app counts them down. Leave it empty otherwise.</p>
 
         <label class="field">
           <span class="label">Expiration date</span>
           <input type="date" id="f-expires" />
         </label>
 
-        <label class="field">
+        <label class="field" id="f-order-field">
           <span class="label">Order number <span class="muted">(optional)</span></span>
           <input type="text" id="f-order" maxlength="40" spellcheck="false" />
         </label>
+
+        <label class="field">
+          <span class="label">Notes <span class="muted">(optional)</span></span>
+          <textarea id="f-notes" rows="3" maxlength="500" aria-describedby="f-notes-hint"></textarea>
+          <span class="hint" id="f-notes-hint">Anything worth having with the pass: the member’s name, the level, where it is accepted.</span>
+        </label>
+
+        <div class="field" id="photo-field">
+          <span class="label" id="f-photo-label">Photo <span class="muted">(optional)</span></span>
+          <img class="photo-preview" id="f-photo-preview" alt="The photo chosen for this pass" hidden />
+          <div class="settings-row">
+            <button type="button" class="btn" id="f-photo-add" aria-describedby="f-photo-hint">Add a photo</button>
+            <button type="button" class="btn" id="f-photo-remove" hidden>Remove photo</button>
+          </div>
+          <input type="file" id="f-photo-file" accept="image/*" hidden />
+          <span class="hint" id="f-photo-hint">A picture of the card or pass, to show when asked. It is made smaller to save space. In a family it is shared like the pass: encrypted on this phone first, so the server can’t see it.</span>
+          <p class="import-status" id="f-photo-status" role="status" hidden></p>
+        </div>
 
         <div class="form-foot">
           <p class="discard-note" id="discard-note">You have unsaved changes.</p>
@@ -172,9 +200,9 @@
     <dialog id="count-dialog" aria-labelledby="count-dialog-title" closedby="any">
       <form method="dialog" id="count-form">
         <h1 id="count-dialog-title">Correct the count</h1>
-        <p>Set the rides left to match what WSF shows.</p>
+        <p id="count-dialog-text"></p>
         <label class="field">
-          <span class="label">Rides left</span>
+          <span class="label" id="count-label">Rides left</span>
           <input type="number" id="count-input" min="0" max="999" step="1" inputmode="numeric" required autofocus />
         </label>
         <div class="dialog-actions">
@@ -188,7 +216,7 @@
     <dialog id="delete-dialog" aria-labelledby="delete-title">
       <form method="dialog">
         <h1 id="delete-title">Delete this pass?</h1>
-        <p>“<span id="delete-name"></span>” and its ride history will be removed from this device. If it still has rides on it, save the pass number somewhere first.</p>
+        <p>“<span id="delete-name"></span>” <span id="delete-what"></span></p>
         <p id="delete-family" hidden>It will be removed from every phone in the family.</p>
         <div class="dialog-actions">
           <span class="spacer"></span>
@@ -219,7 +247,7 @@
       </div>
 
       <h2>Backup</h2>
-      <p class="hint">Passes are kept in this browser on this device. Save a backup file to keep a copy, or to move them to another phone by hand.</p>
+      <p class="hint">Passes are kept in this browser on this device. Save a backup file to keep a copy, or to move them to another phone by hand. The file holds the pass numbers and photos as they are, not encrypted, so keep it somewhere private.</p>
       <div class="settings-row">
         <button type="button" class="btn" id="export">Save backup</button>
         <button type="button" class="btn" id="import-backup">Restore backup…</button>
@@ -338,6 +366,8 @@
         </div>
         <p class="import-status warn" id="family-recovery-status" role="status" hidden></p>
 
+        <p class="hint" id="family-storage" hidden></p>
+
         <div class="settings-row family-leave">
           <button type="button" class="btn danger" id="family-leave">Leave this family</button>
         </div>
@@ -440,6 +470,13 @@
           <button type="button" class="btn primary" id="recovery-done" aria-describedby="recovery-note">I’ve saved it</button>
         </div>
       </div>
+    </dialog>
+
+    <dialog id="photo-dialog" class="photo-view" aria-label="Photo of the pass" closedby="any">
+      <img id="photo-full" alt="Photo of the pass" />
+      <form method="dialog">
+        <button class="btn" autofocus>Close</button>
+      </form>
     </dialog>
 
     <dialog id="confirm-dialog" aria-labelledby="confirm-title">

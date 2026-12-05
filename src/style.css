@@ -1218,3 +1218,93 @@ dialog .family-sync {
     border: 1px solid #999;
   }
 }
+
+/* ---------- other passes: notes and the photo ---------- */
+
+textarea {
+  width: 100%;
+  min-height: 84px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  resize: vertical;
+}
+
+/* A hint for a whole row of fields sits where the row's own bottom margin would be. */
+.field-hint {
+  margin: -8px 0 14px;
+}
+
+.notes {
+  max-width: 100%;
+  margin: 8px 0 0;
+  color: var(--text);
+  font-size: 15px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* The photo on the pass view: as wide as the QR card, never taller than half the screen. */
+.photo-card {
+  display: block;
+  width: min(100%, 420px);
+  margin-top: 8px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--surface-2);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  cursor: zoom-in;
+}
+
+.photo-card img {
+  display: block;
+  width: 100%;
+  max-height: 52dvh;
+  object-fit: contain;
+}
+
+.photo-preview {
+  display: block;
+  max-width: 100%;
+  max-height: 180px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  object-fit: contain;
+}
+
+/* The photo full screen, to hold up at a desk. Black around it, whatever the theme. */
+dialog.photo-view {
+  width: 100dvw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: #000;
+}
+
+dialog.photo-view[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+dialog.photo-view img {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  object-fit: contain;
+  cursor: zoom-out;
+}
+
+dialog.photo-view form {
+  display: flex;
+  justify-content: center;
+  padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+}

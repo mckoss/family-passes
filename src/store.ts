@@ -1,7 +1,20 @@
 // Persistence: passes and settings live in localStorage on this device, and can be exported to
 // and imported from a JSON file.
 
-import { clampCount, compareEvents, defaultName, isIsoDate, normalizeNumber, type Pass, type PassKind, type RideEvent } from './passes';
+import {
+  clampCount,
+  cleanNotes,
+  compareEvents,
+  DEFAULT_RIDES,
+  defaultName,
+  isIsoDate,
+  isPhotoId,
+  minTotal,
+  normalizeNumber,
+  type Pass,
+  type PassKind,
+  type RideEvent,
+} from './passes';
 
 const PASSES_KEY = 'wsf.passes.v1';
 const SETTINGS_KEY = 'wsf.settings.v1';
@@ -23,6 +36,8 @@ export interface ExportFile {
   format: 1;
   exportedAt: string;
   passes: Pass[];
+  /** The passes' photos, by photo ID, each as base64 of a JPEG. Absent when no pass has one. */
+  photos?: Record<string, string>;
 }
 
 type Json = Record<string, unknown>;
@@ -56,22 +71,25 @@ export function readPass(v: unknown): Pass | null {
   const number = normalizeNumber(str(v.number));
   const id = str(v.id);
   if (!number || !id) return null;
-  const kind: PassKind = v.kind === 'vehicle' ? 'vehicle' : 'passenger';
+  const kind: PassKind = v.kind === 'vehicle' || v.kind === 'other' ? v.kind : 'passenger';
   const expires = str(v.expires);
   const createdAt = time(v.createdAt);
   const addedBy = cleanUser(v.addedBy);
+  const notes = cleanNotes(v.notes);
   return {
     id,
     kind,
     name: str(v.name).trim() || defaultName(kind),
     number,
-    total: typeof v.total === 'number' ? clampCount(v.total, 1) : kind === 'vehicle' ? 20 : 10,
+    total: typeof v.total === 'number' ? clampCount(v.total, minTotal(kind)) : DEFAULT_RIDES[kind],
     expires: isIsoDate(expires) ? expires : null,
     order: str(v.order),
     events: readEvents(v.events),
     createdAt,
     editedAt: time(v.editedAt, createdAt),
     ...(addedBy ? { addedBy } : {}),
+    ...(notes ? { notes } : {}),
+    ...(isPhotoId(v.photo) ? { photo: v.photo } : {}),
   };
 }
 
@@ -141,15 +159,22 @@ export function saveSettings(settings: Settings, storage: Storage = localStorage
   }
 }
 
-export function exportFile(passes: Pass[], now: Date): ExportFile {
-  return { app: EXPORT_APP, format: 1, exportedAt: now.toISOString(), passes };
+export function exportFile(passes: Pass[], now: Date, photos: Record<string, string> = {}): ExportFile {
+  const file: ExportFile = { app: EXPORT_APP, format: 1, exportedAt: now.toISOString(), passes };
+  return Object.keys(photos).length ? { ...file, photos } : file;
 }
 
-/** Read a backup file's passes. Throws if the text isn't a backup from this app. */
-export function parseExport(text: string): Pass[] {
+/** Read a backup file's passes, and the photos it holds for them. Throws if the text isn't a backup from this app. */
+export function parseExport(text: string): { passes: Pass[]; photos: Record<string, string> } {
   const data = parse(text);
   if (!isObj(data) || data.app !== EXPORT_APP || !Array.isArray(data.passes)) {
     throw new Error('That file isn’t a Family Passes backup.');
   }
-  return readPasses(data.passes);
+  const passes = readPasses(data.passes);
+  const wanted = new Set(passes.map((p) => p.photo));
+  const photos: Record<string, string> = {};
+  for (const [id, base64] of Object.entries(isObj(data.photos) ? data.photos : {})) {
+    if (wanted.has(id) && typeof base64 === 'string' && /^[A-Za-z0-9+/]+={0,2}$/.test(base64)) photos[id] = base64;
+  }
+  return { passes, photos };
 }
