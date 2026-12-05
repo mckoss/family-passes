@@ -1,7 +1,7 @@
 {
   "name": "wsf-pass-manager",
   "private": true,
-  "version": "0.2.5",
+  "version": "0.2.6",
   "type": "module",
   "description": "Offline-first PWA for presenting and tracking Washington State Ferries multi-ride passes.",
   "license": "Apache-2.0",
