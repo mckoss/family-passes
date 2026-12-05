@@ -206,10 +206,6 @@ body {
   flex: none;
 }
 
-.btn.wide {
-  width: 100%;
-}
-
 /* Busy with something it started: it keeps the focus, and further taps do nothing. */
 .btn[aria-disabled='true'] {
   opacity: 0.45;
@@ -885,6 +881,7 @@ dialog p {
   width: min(100%, 46dvh, 380px);
   margin: 0 auto 10px;
   padding: 4px;
+  overflow: hidden; /* the code's square corners stay inside the rounded card */
 }
 
 .pager {
@@ -1016,18 +1013,13 @@ dialog p {
   padding: 12px 14px;
 }
 
-.family-sync {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 12px;
-}
-
-.family-sync p {
-  flex: 1;
-  min-width: 0;
+dialog .family-sync {
   margin: 0;
   font-weight: 600;
+}
+
+.family-top .primary {
+  flex: 1;
 }
 
 #family-none .text-link {

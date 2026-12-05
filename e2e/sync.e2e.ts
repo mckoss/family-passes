@@ -72,7 +72,7 @@ test.describe('two phones', () => {
     await mike.click('#sync-open');
     await expect(mike.locator('#sync-what')).toContainText('“Car”');
     const link = await shownSyncLink(mike);
-    expect(link).toContain('/wsf-pass-manager/#sync=1.1.1~Mike~');
+    expect(link).toContain('/app/#sync=1.1.1~Mike~');
     await mike.click('#sync-dialog button:has-text("Done")');
 
     // Debbie opens the link Mike sent.
@@ -167,7 +167,7 @@ test.describe('two phones', () => {
     await freshApp(page);
     await page.click('#sync-open');
     await page.click('#sync-scan');
-    await expect(page.locator('#scan-status')).toContainText('isn’t a Ferry Passes sync code', { timeout: 15_000 });
+    await expect(page.locator('#scan-status')).toContainText('isn’t a Family Passes code', { timeout: 15_000 });
     await page.click('#scan-close');
     await expect(page.locator('#sync-dialog')).toBeVisible();
   });
@@ -201,7 +201,7 @@ test.describe('two phones', () => {
     await page.click('#sync-link');
     await expect(page.locator('#sync-status')).toContainText('Link copied');
     const link = await page.evaluate(() => navigator.clipboard.readText());
-    expect(link).toMatch(/\/wsf-pass-manager\/#sync=1\.1\.1~Mike~/);
+    expect(link).toMatch(/\/app\/#sync=1\.1\.1~Mike~/);
     expect(link).toContain(CAR);
     expect(link).not.toContain(WALK);
   });

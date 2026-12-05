@@ -51,11 +51,14 @@ export function statusDetail(s: FamilyStatus, view: StatusView): string {
 
 export const phoneName = (d: Pick<FamilyDevice, 'name'>): string => d.name || 'Unnamed phone';
 
-/** How and when a phone came into the family, and when the server last heard from it. */
-export function phoneDetail(d: FamilyDevice, now: number): string {
+/** How and when a phone came into the family. */
+export function phoneJoined(d: FamilyDevice): string {
   const how = d.via === 'create' ? 'Started the family' : d.via === 'recovery' ? 'Joined with the recovery code' : 'Joined with an invitation';
-  return `${how} ${formatDay(d.createdAt)} · last seen ${relativeTime(d.lastSeenAt, now)}`;
+  return `${how} ${formatDay(d.createdAt)}`;
 }
+
+/** When the server last heard from a phone. */
+export const phoneSeen = (d: FamilyDevice, now: number): string => `Last seen ${relativeTime(d.lastSeenAt, now)}`;
 
 /** The question asked before removing a phone. */
 export function removeQuestion(d: Pick<FamilyDevice, 'name'>): string {

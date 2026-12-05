@@ -48,6 +48,10 @@ export default defineConfig({
     outDir: `${outRoot}/app`,
     emptyOutDir: true,
   },
+  server: {
+    // In development the API is the real server, run beside vite with `npm start`.
+    proxy: { '/api': 'http://localhost:8080' },
+  },
   plugins: [
     ocrAssets(),
     VitePWA({

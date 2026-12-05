@@ -1,5 +1,9 @@
 import { registerSW } from 'virtual:pwa-register';
 import './style.css';
+import { $, copyText, dialogOpen, h, openModal, toast } from './dom';
+import { FAMILY_STORAGE_KEY, FamilyEngine, parseFamilyLink } from './family/engine';
+import { initFamilyUi, type FamilyUi } from './familyui';
+import { formatDate, formatWhen } from './format';
 import { readText } from './ocr';
 import { parsePassText, type ParsedPass } from './parsepass';
 import {
@@ -17,6 +21,7 @@ import {
   mergePass,
   mergePasses,
   normalizeNumber,
+  purchaseDay,
   remainingOf,
   rides,
   setRemaining,
@@ -46,30 +51,6 @@ import { decodeSync, encodeSync, extractPayload, SYNC_HASH, syncChunks, syncUrl,
 
 // ---------- helpers ----------
 
-function $<T extends HTMLElement = HTMLElement>(id: string): T {
-  const el = document.getElementById(id);
-  if (!el) throw new Error(`Missing element #${id}`);
-  return el as T;
-}
-
-type Attrs = Record<string, string | boolean | undefined>;
-
-function h<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  attrs: Attrs = {},
-  ...children: (Node | string)[]
-): HTMLElementTagNameMap[K] {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (v === undefined || v === false) continue;
-    if (k === 'class') el.className = String(v);
-    else if (k === 'text') el.textContent = String(v);
-    else el.setAttribute(k, v === true ? '' : v);
-  }
-  el.append(...children);
-  return el;
-}
-
 const ICONS: Record<PassKind, string> = {
   vehicle:
     '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 16v-3.2a2 2 0 0 1 .3-1L6.6 7.6A2 2 0 0 1 8.3 6.6h7.4a2 2 0 0 1 1.7 1l2.3 4.2a2 2 0 0 1 .3 1V16"/><path d="M3 16h18v2.2H3z"/><path d="M5 12.2h14"/><circle cx="7.4" cy="18.6" r="1.6"/><circle cx="16.6" cy="18.6" r="1.6"/></svg>',
@@ -83,15 +64,6 @@ function icon(kind: PassKind): HTMLElement {
   return el;
 }
 
-function formatDate(iso: string): string {
-  const [y, m, d] = iso.split('-').map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
-}
-
-function formatWhen(ms: number): string {
-  return new Date(ms).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-}
-
 function newId(): string {
   return crypto.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
@@ -102,73 +74,6 @@ function nameList(names: string[]): string {
   return quoted.length <= 1 ? (quoted[0] ?? '') : `${quoted.slice(0, -1).join(', ')} and ${quoted.at(-1)}`;
 }
 
-async function copyText(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-// ---------- notifications ----------
-
-const toastEl = $('toast');
-const hasPopover = typeof toastEl.showPopover === 'function';
-if (!hasPopover) toastEl.removeAttribute('popover');
-let toastTimer = 0;
-
-function hideToast(): void {
-  clearTimeout(toastTimer);
-  if (hasPopover) {
-    if (toastEl.matches(':popover-open')) toastEl.hidePopover();
-  } else {
-    toastEl.classList.remove('open');
-  }
-}
-
-function announce(message: string): void {
-  const doc = document as Document & { ariaNotify?: (text: string) => void };
-  if (typeof doc.ariaNotify === 'function') doc.ariaNotify(message);
-  else $('announcer').textContent = message;
-}
-
-/**
- * A short status message. Everything a toast says is also visible in the page (the ride count and
- * the history list), and its action is a shortcut for a control that is always there.
- */
-function toast(message: string, opts: { action?: string; onAction?: () => void; duration?: number } = {}): void {
-  hideToast();
-  $('toast-text').textContent = message;
-  const action = $<HTMLButtonElement>('toast-action');
-  action.hidden = !(opts.action && opts.onAction);
-  action.textContent = opts.action ?? '';
-  action.onclick = () => {
-    hideToast();
-    opts.onAction?.();
-  };
-  if (hasPopover) toastEl.showPopover();
-  else toastEl.classList.add('open');
-  announce(opts.action ? `${message} Actions available.` : message);
-  const duration = opts.duration ?? (opts.action ? 8000 : 4000);
-  if (duration === Infinity) return;
-  const expire = () => {
-    // Don't pull a toast out from under someone who has moved focus onto its buttons.
-    if (toastEl.contains(document.activeElement)) toastTimer = window.setTimeout(expire, 2000);
-    else hideToast();
-  };
-  toastTimer = window.setTimeout(expire, duration);
-}
-
-$('toast-close').addEventListener('click', hideToast);
-
-/** Toasts sit under a modal dialog where they can't be reached, so one is never left behind it. */
-function openModal(dialog: HTMLDialogElement): void {
-  hideToast();
-  dialog.returnValue = '';
-  dialog.showModal();
-}
-
 // ---------- state ----------
 
 let passes: Pass[] = sortPasses(loadPasses());
@@ -176,15 +81,77 @@ let settings = loadSettings();
 /** Riders selected on the pass view (passenger passes). */
 let riders = 1;
 
-function commit(next: Pass[]): boolean {
+/** Save the passes and show them. False if the browser refused the write. */
+function store(next: Pass[]): boolean {
   const sorted = sortPasses(next);
-  if (!savePasses(sorted)) {
-    toast('Couldn’t save: this browser’s storage is full or blocked.');
-    return false;
-  }
+  if (!savePasses(sorted)) return false;
   passes = sorted;
   render();
   return true;
+}
+
+/** Keep a change made on this phone, and tell the family. Every such change comes through here. */
+function commit(next: Pass[]): boolean {
+  if (!store(next)) {
+    toast('Couldn’t save: this browser’s storage is full or blocked.');
+    return false;
+  }
+  engine.localChanged();
+  return true;
+}
+
+// ---------- family ----------
+
+let family: FamilyUi | null = null;
+/** Counts the engines made: only the latest is live. */
+let engineCount = 0;
+
+/**
+ * The family engine, reading its state from storage. A new one is started when another tab changes
+ * that state, and the one before goes quiet: whatever it was in the middle of saves nothing and
+ * draws nothing, so the two can't write over each other. Anything it didn't finish is found again
+ * by the next sync.
+ */
+function startEngine(): FamilyEngine {
+  const mine = ++engineCount;
+  const live = () => mine === engineCount;
+  return new FamilyEngine({
+    fetch: window.fetch.bind(window),
+    storage: {
+      getItem: (key) => localStorage.getItem(key),
+      setItem: (key, value) => {
+        if (live()) localStorage.setItem(key, value);
+      },
+      removeItem: (key) => {
+        if (live()) localStorage.removeItem(key);
+      },
+    },
+    now: Date.now,
+    apiBase: '', // the API is at the origin's /api, beside the app, not under it
+    appUrl: familyAppUrl,
+    getPasses: () => passes,
+    // Changes from other phones: saved and shown before returning, and not sent back.
+    setPasses: (next) => {
+      if (live()) store(next);
+    },
+    getUser: () => settings.user,
+    newId,
+    onChange: () => {
+      if (live()) family?.changed();
+    },
+  });
+}
+
+const familyAppUrl = () => `${location.origin}${import.meta.env.BASE_URL}`;
+let engine = startEngine();
+
+/** Another tab changed what is stored: take it all from there again. */
+function adoptStorage(familyToo: boolean): void {
+  passes = sortPasses(loadPasses());
+  settings = loadSettings();
+  if (familyToo) engine = startEngine();
+  render();
+  family?.changed();
 }
 
 function replacePass(p: Pass): boolean {
@@ -220,7 +187,7 @@ function render(): void {
   $('view-pass').hidden = !p;
   $('back').hidden = !p;
   $('add-open').hidden = !!p;
-  document.title = p ? `${p.name} · Ferry Passes` : 'WSF Pass Manager';
+  document.title = p ? `${p.name} · Family Passes` : 'Family Passes';
   if (p) renderPass(p);
   else renderHome();
   void syncWakeLock();
@@ -333,6 +300,9 @@ function renderPass(p: Pass): void {
   const exp = $('expiry');
   exp.textContent = expiryLine(p, today);
   exp.className = `expiry ${e.state}`;
+  const boughtOn = purchaseDay(p.order);
+  $('bought').hidden = !boughtOn;
+  $('bought').textContent = boughtOn ? `Bought ${formatDate(boughtOn)}` : '';
 
   const notice = $('notice');
   const message =
@@ -361,6 +331,14 @@ function renderPass(p: Pass): void {
   log.replaceChildren(...rideHistory(p).reverse().map(stepItem));
   $('log-empty').hidden = p.events.length > 0;
   log.hidden = p.events.length === 0;
+  // Under the rides, how the pass came to be here. (Passes from before this was recorded have no date.)
+  const added = $('log-added');
+  added.hidden = p.createdAt === 0;
+  added.replaceChildren(
+    h('span', {}, ...(p.addedBy ? [h('span', { class: 'who', text: p.addedBy }), ' added this pass'] : ['Pass added'])),
+    h('time', { datetime: new Date(p.createdAt).toISOString(), text: formatWhen(p.createdAt) }),
+  );
+  $('log-card').hidden = log.hidden && added.hidden;
   $<HTMLButtonElement>('undo').disabled = !canUndo(p);
 }
 
@@ -560,7 +538,14 @@ async function importImage(file: Blob): Promise<void> {
   setImportStatus('Reading the image…', 'busy');
   const [qr, text] = await Promise.allSettled([decodeImage(file), readText(file)]);
   if (run !== importRun || !passDialog.open) return; // superseded, or the dialog was closed meanwhile
-  const payload = qr.status === 'fulfilled' && qr.value ? extractPayload(qr.value) : null;
+  const scanned = qr.status === 'fulfilled' ? qr.value : null;
+  if (scanned && parseFamilyLink(scanned)) {
+    // A picture of a family invitation.
+    passDialog.close();
+    family?.offer(scanned);
+    return;
+  }
+  const payload = scanned ? extractPayload(scanned) : null;
   if (payload) {
     // A picture of another phone's sync code, not of a pass.
     passDialog.close();
@@ -682,7 +667,14 @@ function bindPassDialog(): void {
     };
     const now = new Date();
     if (editing) {
-      const next = editPass(editing, fields, now, settings.user);
+      // The pass as it is now: the family may have added rides to it while the form was open.
+      const current = passes.find((x) => x.id === editing!.id);
+      if (!current) {
+        passDialog.close();
+        toast('That pass was deleted on another phone while you were editing it.');
+        return;
+      }
+      const next = editPass(current, fields, now, settings.user);
       if (!replacePass(next)) return;
       passDialog.close();
       toast('Changes saved.');
@@ -715,6 +707,7 @@ function bindPassDialog(): void {
   $('pass-delete').addEventListener('click', () => {
     if (!editing) return;
     $('delete-name').textContent = editing.name;
+    $('delete-family').hidden = engine.status().state !== 'active';
     openModal(del);
   });
   del.addEventListener('close', () => {
@@ -755,6 +748,7 @@ function bindSettings(): void {
     if (name === settings.user) return;
     settings = { ...settings, user: name };
     saveSettings(settings);
+    engine.localChanged(); // the family's list of phones shows the name
   };
   user.addEventListener('change', saveUser);
   const saveUrl = () => {
@@ -836,6 +830,7 @@ function bindNameDialog(): void {
     }
     settings = { ...settings, user: name };
     saveSettings(settings);
+    engine.localChanged();
   });
   nameDialog.addEventListener('close', () => {
     nameDialog.returnValue = '';
@@ -861,14 +856,21 @@ function mergeSummary(added: string[], updated: string[], sender: string): strin
   return `${parts.filter(Boolean).join(', ')}${sender ? ` from ${sender}` : ''}.`;
 }
 
-/** A sync payload that arrived while a dialog was open; handled when it closes. */
-let pendingSync: string | null = null;
+/** Things that arrived while a dialog was open; each is dealt with once no dialog is. */
+const waiting: (() => void)[] = [];
+
+/** Run `action` now if no dialog is open, or else as soon as none is. */
+function whenClear(action: () => void): void {
+  if (dialogOpen()) waiting.push(action);
+  else action();
+}
+
 let received: SyncData | null = null;
 
 /** Offer the passes in a sync link (or a picture of a sync code) for merging into this phone. */
 function receive(payload: string): void {
-  if (document.querySelector('dialog[open]')) {
-    pendingSync = payload;
+  if (dialogOpen()) {
+    waiting.push(() => receive(payload));
     return;
   }
   let data: SyncData;
@@ -914,6 +916,27 @@ function takeSyncHash(): boolean {
   receive(payload);
   return true;
 }
+
+/**
+ * A family invitation or recovery link was opened (<app>#join=… or #recover=…). The link holds the
+ * family's key, so it comes out of the address bar and this history entry before anything else.
+ * Nothing is used up until the person agrees to join.
+ */
+function takeFamilyHash(): boolean {
+  if (!/^#(join|recover)=/.test(location.hash)) return false;
+  const text = location.hash;
+  history.replaceState(null, '', `${location.pathname}${location.search}`);
+  if (!family?.offer(text, true)) toast('That isn’t a family link.');
+  return true;
+}
+
+/** Close every open dialog, the innermost first. */
+function closeDialogs(): void {
+  for (const open of [...document.querySelectorAll<HTMLDialogElement>('dialog[open]')].reverse()) open.close();
+}
+
+/** Start the camera scanner. Set up in bindSync. */
+let openScanner: () => void = () => undefined;
 
 function bindSync(): void {
   const dialog = $<HTMLDialogElement>('sync-dialog');
@@ -983,20 +1006,27 @@ function bindSync(): void {
   let added: string[] = [];
   let updated: string[] = [];
 
+  // The one scanner reads whatever it is shown: a sync code, a family invitation, or a pass.
   const onCode = (text: string) => {
+    if (parseFamilyLink(text)) {
+      // An invitation or recovery code: ask before joining. The Family dialog, if open, stays.
+      scanDialog.close();
+      dialog.close();
+      family?.offer(text);
+      return;
+    }
     const payload = extractPayload(text);
     if (!payload) {
       if (/^\d{16,30}$/.test(text.trim())) {
         // The camera is on a pass itself, not a sync code: start adding it.
-        scanDialog.close();
-        dialog.close();
+        closeDialogs();
         openPassDialog(null);
         fNumber.value = text.trim();
         validateNumber();
         setImportStatus('Read the pass number from the QR code. Fill in the rest.', 'ok');
         return;
       }
-      setScanStatus('That isn’t a Ferry Passes sync code.', 'warn');
+      setScanStatus('That isn’t a Family Passes code.', 'warn');
       return;
     }
     let data: SyncData;
@@ -1018,13 +1048,12 @@ function bindSync(): void {
       setScanStatus(`Code ${data.index} of ${data.count} read. Show the next code.`, 'ok');
       return;
     }
-    scanDialog.close();
-    dialog.close();
+    closeDialogs();
     toast(mergeSummary(added, updated, data.sender));
   };
 
   const scanner = new CameraScanner($<HTMLVideoElement>('scan-video'), onCode);
-  $('sync-scan').addEventListener('click', async () => {
+  const scan = async () => {
     seen = new Set();
     added = [];
     updated = [];
@@ -1038,7 +1067,9 @@ function bindSync(): void {
     } catch (err) {
       setScanStatus(cameraErrorMessage(err), 'warn');
     }
-  });
+  };
+  openScanner = () => void scan();
+  $('sync-scan').addEventListener('click', openScanner);
   $('scan-close').addEventListener('click', () => scanDialog.close());
   scanDialog.addEventListener('close', () => scanner.stop());
 
@@ -1054,15 +1085,12 @@ function bindSync(): void {
     if (commit(result.passes)) toast(mergeSummary(result.added, result.updated, data.sender));
   });
 
-  // Dialog close events don't bubble, hence the capture. A payload that had to wait is offered now.
+  // Dialog close events don't bubble, hence the capture. Whatever had to wait gets its turn now.
   document.addEventListener(
     'close',
     () =>
       queueMicrotask(() => {
-        if (!pendingSync || document.querySelector('dialog[open]')) return;
-        const payload = pendingSync;
-        pendingSync = null;
-        receive(payload);
+        while (waiting.length && !dialogOpen()) waiting.shift()!();
       }),
     true,
   );
@@ -1120,16 +1148,25 @@ function polyfillLightDismiss(): void {
 // ---------- init ----------
 
 $('app-version').textContent = `v${__APP_VERSION__}`;
-$('app-version').title = `WSF Pass Manager version ${__APP_VERSION__}`;
+$('app-version').title = `Family Passes version ${__APP_VERSION__}`;
 
 bindPassView();
 bindPassDialog();
 bindSettings();
 bindNameDialog();
 bindSync();
+family = initFamilyUi({
+  engine: () => engine,
+  appUrl: familyAppUrl,
+  withUser,
+  whenClear,
+  scan: () => openScanner(),
+  receiveSync: receive,
+});
 polyfillLightDismiss();
 window.addEventListener('hashchange', () => {
-  takeSyncHash(); // leaves the address on the list
+  // Either leaves the address on the list.
+  if (!takeSyncHash()) takeFamilyHash();
   render();
 });
 document.addEventListener('visibilitychange', () => {
@@ -1137,13 +1174,16 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') render();
   else void syncWakeLock();
 });
-// Another tab or window changed the passes.
-window.addEventListener('storage', () => {
-  passes = sortPasses(loadPasses());
-  settings = loadSettings();
-  render();
+// Another tab or window changed the passes, the settings or the family's state. All of it lives in
+// storage, so this tab takes it from there again. (`key` is null when storage was cleared.)
+window.addEventListener('storage', (e) => adoptStorage(e.key === null || e.key === FAMILY_STORAGE_KEY));
+// A page brought back from the back/forward cache heard nothing while it was away.
+window.addEventListener('pageshow', (e) => {
+  if (!e.persisted) return;
+  adoptStorage(true);
+  void family?.sync();
 });
 setupPwa();
 render();
 if (!settings.user) askName();
-takeSyncHash();
+if (!takeSyncHash()) takeFamilyHash();
