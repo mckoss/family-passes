@@ -29,6 +29,10 @@ const app = createApp({
   staticDir: config.staticDir,
   trustProxy: config.trustProxy,
   allowedOrigins: config.allowedOrigins,
+  limits: {
+    ...(config.requestsPerMinute ? { requestsPerMinute: config.requestsPerMinute } : {}),
+    ...(config.joinsPerMinute ? { joinsPerMinute: config.joinsPerMinute } : {}),
+  },
   log: (line) => console.log(line),
 });
 

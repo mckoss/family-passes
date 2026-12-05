@@ -13,6 +13,9 @@ export interface Config {
   trustProxy: boolean;
   /** Other origins whose pages may call the API. */
   allowedOrigins: string[];
+  /** Requests a minute allowed per client address, when set: overall, and for creating or joining a family. */
+  requestsPerMinute?: number;
+  joinsPerMinute?: number;
 }
 
 export const DATABASE_FILE = 'family-passes.db';
@@ -26,6 +29,13 @@ function port(value: string | undefined): number {
   const n = Number(value);
   if (!/^\d+$/.test(value) || n > 65535) throw new ConfigError(`PORT must be a number from 0 to 65535, not "${value}".`);
   return n;
+}
+
+/** An optional whole number of 1 or more, such as a rate limit. */
+function count(name: string, value: string | undefined): number | undefined {
+  if (!value) return undefined;
+  if (!/^[1-9]\d{0,8}$/.test(value)) throw new ConfigError(`${name} must be a whole number of 1 or more, not "${value}".`);
+  return Number(value);
 }
 
 function origins(value: string | undefined): string[] {
@@ -54,5 +64,7 @@ export function loadConfig(env: Env, root: string): Config {
     database: dataDir === ':memory:' ? dataDir : join(resolve(root, dataDir || 'data'), DATABASE_FILE),
     trustProxy: trust ? trust === '1' || trust === 'true' : onRailway,
     allowedOrigins: origins(env.ALLOWED_ORIGINS),
+    requestsPerMinute: count('RATE_LIMIT_REQUESTS', env.RATE_LIMIT_REQUESTS),
+    joinsPerMinute: count('RATE_LIMIT_JOINS', env.RATE_LIMIT_JOINS),
   };
 }

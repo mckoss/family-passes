@@ -75,7 +75,8 @@ const isBool = (v: unknown): v is boolean => typeof v === 'boolean';
 const isNumOrNull = (v: unknown): v is number | null => v === null || isNum(v);
 const isVia = (v: unknown): v is JoinedVia => v === 'create' || v === 'invite' || v === 'recovery';
 /** A new device's ID and token. The ID goes into every op the phone sends, so its form matters. */
-const isRegistration = (o: Record<string, unknown>): boolean => isStr(o.deviceId) && /^[0-9a-f]{12}$/.test(o.deviceId) && isStr(o.token) && o.token !== '';
+const isRegistration = (o: Record<string, unknown>): boolean =>
+  isStr(o.deviceId) && /^[0-9a-f]{12}$/.test(o.deviceId) && isStr(o.token) && o.token !== '';
 
 /**
  * A client for the server at `base` (`''` for the app's own origin). It makes each request once:
@@ -102,12 +103,14 @@ export function familyApi(fetchFn: typeof fetch, base: string): FamilyApi {
     const data: unknown = await res.json().catch(() => null);
     if (res.ok) return data;
     const error = isObj(data) && isObj(data.error) ? data.error : {};
+    const code = isStr(error.code) ? error.code : 'bad_response';
+    const message = isStr(error.message) ? error.message : `HTTP ${res.status}`;
     const wait = Number(res.headers.get('retry-after') ?? NaN);
-    throw new ApiError(res.status, isStr(error.code) ? error.code : 'bad_response', isStr(error.message) ? error.message : `HTTP ${res.status}`, wait >= 0 ? wait : null);
+    throw new ApiError(res.status, code, message, wait >= 0 ? wait : null);
   }
 
   /** The answer as an object, once `ok` has checked its fields. */
-  function expect<T>(data: unknown, ok: (o: Record<string, unknown>) => boolean): T {
+  function checked<T>(data: unknown, ok: (o: Record<string, unknown>) => boolean): T {
     if (!isObj(data) || !ok(data)) throw new ApiError(200, 'bad_response', 'The server gave an answer this app doesn’t understand');
     return data as T;
   }
@@ -118,32 +121,34 @@ export function familyApi(fetchFn: typeof fetch, base: string): FamilyApi {
 
   return {
     async health() {
-      return expect(await call('GET', '/health', null), (o) => isBool(o.ok) && isStr(o.version));
+      return checked(await call('GET', '/health', null), (o) => isBool(o.ok) && isStr(o.version));
     },
     async createFamily(channel) {
-      return expect(await call('POST', '/families', null, { channel }), isRegistration);
+      return checked(await call('POST', '/families', null, { channel }), isRegistration);
     },
     async createInvite(session, codeHash, kind) {
-      return expect(await call('POST', `${family(session)}/invites`, session, { codeHash, kind }), (o) => isNumOrNull(o.expiresAt));
+      return checked(await call('POST', `${family(session)}/invites`, session, { codeHash, kind }), (o) => isNumOrNull(o.expiresAt));
     },
     async join(channel, code) {
-      return expect(await call('POST', `/families/${channel}/join`, null, { code }), (o) => isRegistration(o) && (o.via === 'invite' || o.via === 'recovery'));
+      const joined = await call('POST', `/families/${channel}/join`, null, { code });
+      return checked(joined, (o) => isRegistration(o) && (o.via === 'invite' || o.via === 'recovery'));
     },
     async recovery(session) {
-      return expect(await call('GET', `${family(session)}/recovery`, session), (o) => isBool(o.exists) && isNumOrNull(o.createdAt));
+      return checked(await call('GET', `${family(session)}/recovery`, session), (o) => isBool(o.exists) && isNumOrNull(o.createdAt));
     },
     async cancelRecovery(session) {
       await call('DELETE', `${family(session)}/recovery`, session);
     },
     async events(session, after) {
-      return expect(await call('GET', `${family(session)}/events?after=${after}`, session), (o) => Array.isArray(o.events) && o.events.every(isEvent) && isBool(o.more));
+      const page = await call('GET', `${family(session)}/events?after=${after}`, session);
+      return checked(page, (o) => Array.isArray(o.events) && o.events.every(isEvent) && isBool(o.more));
     },
     async postEvents(session, events) {
-      return expect(await call('POST', `${family(session)}/events`, session, { events }), (o) => isNum(o.seq));
+      return checked(await call('POST', `${family(session)}/events`, session, { events }), (o) => isNum(o.seq));
     },
     async devices(session) {
-      const { devices } = expect<{ devices: DeviceInfo[] }>(await call('GET', `${family(session)}/devices`, session), (o) => Array.isArray(o.devices) && o.devices.every(isDevice));
-      return devices;
+      const list = await call('GET', `${family(session)}/devices`, session);
+      return checked<{ devices: DeviceInfo[] }>(list, (o) => Array.isArray(o.devices) && o.devices.every(isDevice)).devices;
     },
     async removeDevice(session, id) {
       await call('DELETE', `${family(session)}/devices/${encodeURIComponent(id)}`, session);

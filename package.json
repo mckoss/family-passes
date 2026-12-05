@@ -10,7 +10,7 @@
     "build": "tsc --noEmit && vite build -c vite.landing.config.ts && vite build",
     "preview": "vite preview",
     "test": "TZ=UTC vitest run",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p server && tsc --noEmit -p e2e",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p server && tsc --noEmit -p integration && tsc --noEmit -p e2e",
     "e2e": "playwright test",
     "icons": "node scripts/gen-icons.mjs",
     "start": "node server/main.ts",

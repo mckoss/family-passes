@@ -27,7 +27,12 @@ interface Phone {
   ids: number;
 }
 
-const phone = (by: string, dev: string, passes: Pass[] = []): Phone => ({ state: { passes, shadow: {}, tombstones: {}, deviceNames: {} }, dev, by, ids: 0 });
+const phone = (by: string, dev: string, passes: Pass[] = []): Phone => ({
+  state: { passes, shadow: {}, tombstones: {}, deviceNames: {} },
+  dev,
+  by,
+  ids: 0,
+});
 const mikesPhone = (passes: Pass[] = []) => phone('Mike', '0123456789ab', passes);
 const debbiesPhone = (passes: Pass[] = []) => phone('Debbie', 'ba9876543210', passes);
 
@@ -57,7 +62,8 @@ const pass = (p: Phone, number = CAR): Pass | undefined => p.state.passes.find((
 const content = (p: Phone) => p.state.passes.map(({ id: _id, ...rest }) => rest).sort((a, b) => (a.number < b.number ? -1 : 1));
 
 const car = () => createPass(fields(), T0, 'car', 'Mike');
-const walkOn = () => createPass(fields({ kind: 'passenger', name: 'Walk-on', number: WALK, total: 10, remaining: 7, expires: null, order: '' }), T0, 'walk', 'Mike');
+const walkOn = () =>
+  createPass(fields({ kind: 'passenger', name: 'Walk-on', number: WALK, total: 10, remaining: 7, expires: null, order: '' }), T0, 'walk', 'Mike');
 
 describe('readOp', () => {
   const base = { v: 1, at: 1780000000000, by: 'Mike', dev: '0123456789ab' };
@@ -105,7 +111,17 @@ describe('readOp', () => {
   });
 
   it('rejects a badly formed sender', () => {
-    const bad = [{ at: -1 }, { at: 1.5 }, { at: '1780000000000' }, { by: 7 }, { by: ' Mike' }, { by: 'x'.repeat(25) }, { dev: '0123456789AB' }, { dev: '0123' }, { dev: undefined }];
+    const bad: Record<string, unknown>[] = [
+      { at: -1 },
+      { at: 1.5 },
+      { at: '1780000000000' },
+      { by: 7 },
+      { by: ' Mike' },
+      { by: 'x'.repeat(25) },
+      { dev: '0123456789AB' },
+      { dev: '0123' },
+      { dev: undefined },
+    ];
     for (const over of bad) expect(readOp({ ...base, t: 'device', ...over }), JSON.stringify(over)).toBeNull();
   });
 

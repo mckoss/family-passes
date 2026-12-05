@@ -45,6 +45,8 @@ interface Phone {
   changes: number;
   /** The app's storage is full: it can't keep the passes it is handed. */
   full: boolean;
+  /** What the app does once it has saved passes it was handed. */
+  afterMerge: () => void;
   /** Start the app again: a new engine over the same storage. */
   restart(): void;
 }
@@ -61,6 +63,7 @@ function makePhone(name: string, passes: Pass[] = [], fetchFn?: (inner: typeof f
     merges: 0,
     changes: 0,
     full: false,
+    afterMerge: () => {},
     restart() {
       phone.engine = new FamilyEngine({
         fetch: fetchFn ? fetchFn(client.fetch) : client.fetch,
@@ -73,6 +76,7 @@ function makePhone(name: string, passes: Pass[] = [], fetchFn?: (inner: typeof f
           if (phone.full) return;
           phone.passes = next;
           phone.merges++;
+          phone.afterMerge();
         },
         getUser: () => phone.name,
         newId: () => `${name}-${++ids}`,
@@ -95,7 +99,8 @@ const fields = (over: Partial<PassFields> = {}): PassFields => ({
   ...over,
 });
 const car = (by = 'Mike Q') => createPass(fields(), tick(), 'car', by);
-const walkOn = (by = 'Mike Q') => createPass(fields({ kind: 'passenger', name: 'Walk-on', number: WALK, total: 10, remaining: 10, expires: null, order: '' }), tick(), 'walk', by);
+const walkOn = (by = 'Mike Q') =>
+  createPass(fields({ kind: 'passenger', name: 'Walk-on', number: WALK, total: 10, remaining: 10, expires: null, order: '' }), tick(), 'walk', by);
 const truck = (by = 'Deb B') => createPass(fields({ name: 'Old truck', number: TRUCK }), tick(), 'truck', by);
 
 /** What the app does: change the passes, save them, tell the engine. */
@@ -158,7 +163,20 @@ describe('family links', () => {
   });
 
   it('ignores everything else', () => {
-    const not = ['', 'hello', CAR, APP, `${APP}#sync=1.1.1~Mike~1234_v_Car_20__0_`, `${APP}#join=`, `${APP}#join=${key}`, `${APP}#join=${key}.${code}x`, `${key.slice(1)}.${code}`, `${key}.${code}.${code}`, `${key} ${code}`, `${APP}#join=${key}.${'*'.repeat(22)}`];
+    const not = [
+      '',
+      'hello',
+      CAR,
+      APP,
+      `${APP}#sync=1.1.1~Mike~1234_v_Car_20__0_`,
+      `${APP}#join=`,
+      `${APP}#join=${key}`,
+      `${APP}#join=${key}.${code}x`,
+      `${APP}#join=${key}.${'*'.repeat(22)}`,
+      `${key.slice(1)}.${code}`,
+      `${key}.${code}.${code}`,
+      `${key} ${code}`,
+    ];
     for (const text of not) expect(parseFamilyLink(text), text).toBeNull();
   });
 });
@@ -246,7 +264,8 @@ describe('starting and joining a family', () => {
     const { payload } = await mike.engine.invite();
     const [key, code] = payload.split('.');
     const wrongCode = `${key}.${code.slice(0, -1)}${code.endsWith('A') ? 'B' : 'A'}`;
-    expect(await failure(sam.engine.join(wrongCode))).toMatchObject({ code: 'invalid_invite', message: 'That invitation has expired or was already used' });
+    const refused = await failure(sam.engine.join(wrongCode));
+    expect(refused).toMatchObject({ code: 'invalid_invite', message: 'That invitation has expired or was already used' });
     expect((await failure(sam.engine.join(`${newFamilyKey()}.${code}`))).code).toBe('not_found');
 
     tick(16); // invitations last 15 minutes
@@ -255,11 +274,22 @@ describe('starting and joining a family', () => {
     expect(sam.storage.data.size).toBe(0);
 
     sam.client.offline = true;
-    expect(await failure(sam.engine.join((await mike.engine.invite()).payload))).toMatchObject({ code: 'network', message: 'Couldn’t reach the server' });
+    const unreachable = await failure(sam.engine.join((await mike.engine.invite()).payload));
+    expect(unreachable).toMatchObject({ code: 'network', message: 'Couldn’t reach the server' });
     expect((await failure(sam.engine.create())).code).toBe('network');
     server.rateLimitNext = 60;
     sam.client.offline = false;
     expect((await failure(sam.engine.create())).code).toBe('rate_limited');
+  });
+
+  it('says when the family has all the phones it can have', async () => {
+    const mike = makePhone('Mike Q');
+    await mike.engine.create();
+    const { code } = await mike.engine.createRecovery();
+    for (let i = 2; i <= 20; i++) await makePhone(`Phone ${i}`).engine.join(code);
+    const err = await failure(makePhone('Phone 21').engine.join(code));
+    expect(err).toMatchObject({ code: 'too_many_devices', message: 'This family has as many phones as it can have' });
+    expect(await mike.engine.devices()).toHaveLength(20);
   });
 
   it('is in the family even if the connection drops right after joining', async () => {
@@ -486,6 +516,18 @@ describe('keeping phones in step', () => {
     expect(mike.engine.status().syncing).toBe(false);
   });
 
+  it('settles when the app reports every save, the engine’s own included', async () => {
+    const { mike, debbie } = await family();
+    debbie.afterMerge = () => debbie.engine.localChanged();
+    const before = server.log.length;
+    ride(mike);
+    await settle(mike, debbie);
+    expect(left(debbie)).toBe(19);
+    const hers = server.log.slice(before).filter((r) => r.authorization === `Bearer ${stored(debbie).token}`);
+    expect(hers.map((r) => r.method)).toEqual(['GET', 'GET']); // one for each time she was asked to sync
+    expect(debbie.engine.status()).toMatchObject({ syncing: false, pending: 0 });
+  });
+
   it('tells the app when something changed', async () => {
     const { mike, debbie } = await family();
     const [changes, merges] = [debbie.changes, debbie.merges];
@@ -540,8 +582,9 @@ describe('unreliable networks', () => {
   });
 
   it('still fetches when the server refuses what this phone has to send', async () => {
+    const refusal = '{"error":{"code":"channel_full","message":"full"}}';
     const full = (inner: typeof fetch): typeof fetch => async (input, init) =>
-      init?.method === 'POST' && String(input).endsWith('/events') ? new Response('{"error":{"code":"channel_full","message":"full"}}', { status: 409 }) : inner(input, init);
+      init?.method === 'POST' && String(input).endsWith('/events') ? new Response(refusal, { status: 409 }) : inner(input, init);
     const mike = makePhone('Mike Q', [car()]);
     const debbie = makePhone('Deb B', [], full);
     await mike.engine.create();
@@ -580,15 +623,16 @@ describe('unreliable networks', () => {
     const api = familyApi(server.fetch, '');
     const keys = await deriveKeys(stored(mike).key);
     const strangers = await deriveKeys(newFamilyKey());
-    const valid = await encryptOp(keys, { v: 1, t: 'device', at: clock, by: 'Mike Q', dev: stored(mike).deviceId });
+    const eve = { v: 1, t: 'device', at: clock, by: 'Eve', dev: 'eeeeeeeeeeee' };
+    const valid = await encryptOp(keys, eve);
     const junk = [
-      await encryptOp({ ...strangers, channel: keys.channel }, { v: 1, t: 'device', at: clock, by: 'Eve', dev: 'eeeeeeeeeeee' }), // another family's key
+      await encryptOp({ ...strangers, channel: keys.channel }, eve), // another family's key
       valid.slice(0, 30), // truncated
       'AAAA',
       'not base64url at all!',
-      await encryptOp(keys, { v: 1, t: 'pass', at: clock, by: 'Mike Q', dev: stored(mike).deviceId, pass: { number: CAR, total: -3 } }), // a pass that isn't one
-      await encryptOp(keys, { v: 2, t: 'device', at: clock, by: 'Eve', dev: 'eeeeeeeeeeee' }), // a later version
-      await encryptOp(keys, { v: 1, t: 'party', at: clock, by: 'Eve', dev: 'eeeeeeeeeeee' }), // a type this version doesn't know
+      await encryptOp(keys, { ...eve, t: 'pass', pass: { number: CAR, total: -3 } }), // a pass that isn't one
+      await encryptOp(keys, { ...eve, v: 2 }), // a later version
+      await encryptOp(keys, { ...eve, t: 'party' }), // a type this version doesn't know
       await encryptOp(keys, 'hello'),
     ];
     await api.postEvents(sessionOf(mike), junk.map((data) => ({ id: newEventId(), data })));
@@ -627,7 +671,8 @@ describe('unreliable networks', () => {
     expect(left(debbie)).toBe(19);
     // She asked only for what came after her cursor, and sent nothing she had sent before.
     const hers = server.log.slice(requests).filter((r) => r.authorization === `Bearer ${before.token}`);
-    expect(hers.map((r) => `${r.method} ${r.url.split('/').pop()}`)).toEqual([`GET events?after=${before.cursor}`, `GET events?after=${before.cursor + 1}`]);
+    const asked = hers.map((r) => `${r.method} ${r.url.split('/').pop()}`);
+    expect(asked).toEqual([`GET events?after=${before.cursor}`, `GET events?after=${before.cursor + 1}`]);
   });
 });
 
@@ -759,7 +804,8 @@ describe('what the server gets to see', () => {
     expect(content(sam)).toEqual(content(mike));
 
     const key: string = stored(mike).key;
-    const secrets = [key, recovery.code, CAR, WALK, TRUCK, 'Mike Q', 'Deb B', 'Sam Example', 'Red car', 'Blue car', 'Old truck', 'Walk-on', '20261023-12345678', '2027-02-20'];
+    const names = ['Mike Q', 'Deb B', 'Sam Example', 'Red car', 'Blue car', 'Old truck', 'Walk-on'];
+    const secrets = [key, recovery.code, CAR, WALK, TRUCK, ...names, '20261023-12345678', '2027-02-20'];
     expect(server.log.length).toBeGreaterThan(20);
     for (const request of server.log) {
       const sent = `${request.method} ${request.url} ${request.authorization} ${request.body}`;

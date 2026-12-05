@@ -50,7 +50,8 @@ const MAX_INVITES = 20;
 
 const json = (status: number, body: unknown, headers: Record<string, string> = {}): Response =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } });
-const fail = (status: number, code: string, headers?: Record<string, string>): Response => json(status, { error: { code, message: code.replace(/_/g, ' ') } }, headers);
+const fail = (status: number, code: string, headers?: Record<string, string>): Response =>
+  json(status, { error: { code, message: code.replace(/_/g, ' ') } }, headers);
 const done = (): Response => new Response(null, { status: 204 });
 
 export class FakeServer {
@@ -175,7 +176,8 @@ export class FakeServer {
         if (!Array.isArray(events) || events.length > MAX_UPLOAD) return fail(400, 'bad_request');
         const fresh: OutEvent[] = [];
         for (const e of events) {
-          if (!isObj(e) || typeof e.id !== 'string' || !/^[A-Za-z0-9_-]{22}$/.test(e.id) || typeof e.data !== 'string') return fail(400, 'bad_request');
+          if (!isObj(e) || typeof e.id !== 'string' || !/^[A-Za-z0-9_-]{22}$/.test(e.id)) return fail(400, 'bad_request');
+          if (typeof e.data !== 'string') return fail(400, 'bad_request');
           if (e.data.length > MAX_DATA) return fail(413, 'too_large');
           const { id, data } = e;
           if (![...channel.events, ...fresh].some((x) => x.id === id)) fresh.push({ id, data });
@@ -186,7 +188,9 @@ export class FakeServer {
         return json(200, { seq: channel.events.length });
       }
       case 'GET devices':
-        return json(200, { devices: channel.devices.map(({ id: deviceId, createdAt, lastSeenAt, via }) => ({ id: deviceId, createdAt, lastSeenAt, via, current: deviceId === device.id })) });
+        return json(200, {
+          devices: channel.devices.map((d) => ({ id: d.id, createdAt: d.createdAt, lastSeenAt: d.lastSeenAt, via: d.via, current: d === device })),
+        });
       case 'DELETE devices/:id': {
         if (!channel.devices.some((d) => d.id === id)) return fail(404, 'not_found');
         channel.devices = channel.devices.filter((d) => d.id !== id);

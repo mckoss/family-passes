@@ -194,6 +194,7 @@ function withPass(known: ShadowPass | undefined, pass: SharedPass): ShadowPass {
  * lacks or doesn't know to be undone: then with its details and just those events. A pass in the
  * shadow that this phone no longer has was deleted here, at `meta.at`. A pass that could not be
  * read back by `readOp` (a number or name far longer than any real one) is not shared.
+ * A long history goes out as several ops, each small enough for one event.
  *
  * So `passes` has to be the phone's whole list: leaving a pass out deletes it for the family.
  */
@@ -216,7 +217,8 @@ export function diffOps(passes: Pass[], shadow: Shadow, meta: OpMeta): { ops: Op
       return readEvent(e) && (had === undefined || (e.undone && had === 0));
     });
     const after = withPass(known, { ...details, events });
-    if (known && after.editedAt === known.editedAt && after.createdAt === known.createdAt && after.addedBy === known.addedBy && !events.length) {
+    const sameOrigin = after.createdAt === known?.createdAt && after.addedBy === known.addedBy;
+    if (known && sameOrigin && after.editedAt === known.editedAt && !events.length) {
       next.push([p.number, known]);
       continue;
     }
@@ -249,7 +251,8 @@ export function applyOp(state: FamilyState, op: Op, newId: () => string): Family
       const mine = state.passes.find((p) => p.number === number);
       const merged = mergePasses(state.passes, [{ ...op.pass, id: mine ? mine.id : newId() }]);
       const changed = merged.added.length + merged.updated.length > 0;
-      return { ...state, passes: changed ? merged.passes : state.passes, shadow: put(state.shadow, number, withPass(own(state.shadow, number), op.pass)) };
+      const shadow = put(state.shadow, number, withPass(own(state.shadow, number), op.pass));
+      return { ...state, passes: changed ? merged.passes : state.passes, shadow };
     }
     case 'remove': {
       const { number } = op;

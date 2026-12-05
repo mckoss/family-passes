@@ -12,6 +12,8 @@ describe('loadConfig', () => {
       database: '/srv/repo/data/family-passes.db',
       trustProxy: false,
       allowedOrigins: [],
+      requestsPerMinute: undefined,
+      joinsPerMinute: undefined,
     });
   });
 
@@ -64,5 +66,12 @@ describe('loadConfig', () => {
     const config = loadConfig({ ALLOWED_ORIGINS: 'https://a.example, http://localhost:5173/ HTTPS://B.example' }, ROOT);
     expect(config.allowedOrigins).toEqual(['https://a.example', 'http://localhost:5173', 'https://b.example']);
     expect(() => loadConfig({ ALLOWED_ORIGINS: 'a.example' }, ROOT)).toThrow(ConfigError);
+  });
+
+  it('takes rate limits from the environment, and refuses ones that are not counts', () => {
+    const config = loadConfig({ RATE_LIMIT_REQUESTS: '5000', RATE_LIMIT_JOINS: '300' }, ROOT);
+    expect([config.requestsPerMinute, config.joinsPerMinute]).toEqual([5000, 300]);
+    expect(() => loadConfig({ RATE_LIMIT_REQUESTS: '0' }, ROOT)).toThrow(ConfigError);
+    expect(() => loadConfig({ RATE_LIMIT_JOINS: 'lots' }, ROOT)).toThrow(ConfigError);
   });
 });

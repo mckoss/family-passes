@@ -108,7 +108,6 @@ const familyError = (code: FamilyErrorCode): FamilyError => new FamilyError(code
 
 function explain(err: unknown): FamilyError {
   if (err instanceof FamilyError) return err;
-  if (err instanceof CryptoError) return familyError('bad_link');
   if (!(err instanceof ApiError)) return familyError('failed');
   if (err.status === 0) return familyError('network');
   if (err.status === 401) return familyError('removed');
@@ -329,7 +328,7 @@ export class FamilyEngine {
   async devices(): Promise<FamilyDevice[]> {
     const list = await this.call((s) => this.api.devices(s));
     const names = this.member?.deviceNames ?? {};
-    return list.map(({ id, createdAt, lastSeenAt, via, current }) => ({ id, name: own(names, id)?.name || null, createdAt, lastSeenAt, via, current }));
+    return list.map((d) => ({ ...d, name: own(names, d.id)?.name || null }));
   }
 
   /** Remove a phone from the family. It keeps its passes and stops getting changes. Removing this phone is leaving. */
@@ -397,14 +396,17 @@ export class FamilyEngine {
       const keys = await deriveKeys(key);
       const res = await register(keys.channel);
       this.keys = Promise.resolve(keys);
-      this.member = { key, channel: keys.channel, deviceId: res.deviceId, token: res.token, cursor: 0, shadow: {}, tombstones: {}, deviceNames: {}, outbox: [], lastSyncAt: null, announced: null };
+      const { deviceId, token } = res;
+      const nothing = { cursor: 0, shadow: {}, tombstones: {}, deviceNames: {}, outbox: [], lastSyncAt: null, announced: null };
+      this.member = { key, channel: keys.channel, deviceId, token, ...nothing };
       this.removed = false;
       this.error = null;
       this.persist();
       this.deps.onChange();
       return res;
     } catch (err) {
-      throw explain(err);
+      // The key had the right letters, but isn't one a phone could have made.
+      throw err instanceof CryptoError ? familyError('bad_link') : explain(err);
     } finally {
       this.entering = false;
     }
@@ -570,7 +572,8 @@ export class FamilyEngine {
       let state: FamilyState = { passes, shadow: diff.shadow, tombstones: m.tombstones, deviceNames: m.deviceNames };
       for (const op of ops) state = applyOp(state, op, this.deps.newId);
       // The shadow and the outbox are saved in one write: a change is either queued or still to be found.
-      this.member = { ...m, shadow: state.shadow, tombstones: state.tombstones, deviceNames: state.deviceNames, outbox: [...m.outbox, ...events], announced: by };
+      const { shadow, tombstones, deviceNames } = state;
+      this.member = { ...m, shadow, tombstones, deviceNames, outbox: [...m.outbox, ...events], announced: by };
       this.persist();
       this.deps.onChange();
     });
@@ -621,11 +624,13 @@ export class FamilyEngine {
         if (state.passes !== passes) {
           this.deps.setPasses(state.passes);
           // If the app couldn't keep them (its storage is full), stop here. Carrying on would
-          // record these passes as received, and their absence would later read as a deletion.
-          const kept = new Set(this.deps.getPasses().map((p) => p.number));
-          if (state.passes.some((p) => !kept.has(p.number))) throw familyError('not_saved');
+          // record these passes as received, and a pass missing here would later read as deleted.
+          const kept = this.deps.getPasses();
+          const numbers = new Set(kept.map((p) => p.number));
+          if (kept.length !== state.passes.length || state.passes.some((p) => !numbers.has(p.number))) throw familyError('not_saved');
         }
-        this.member = { ...now, cursor, shadow: state.shadow, tombstones: state.tombstones, deviceNames: state.deviceNames };
+        const { shadow, tombstones, deviceNames } = state;
+        this.member = { ...now, cursor, shadow, tombstones, deviceNames };
         this.persist();
         this.deps.onChange();
       });

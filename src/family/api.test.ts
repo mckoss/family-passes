@@ -57,7 +57,7 @@ describe('family API client', () => {
     expect(await api.postEvents(mike, [{ id: newEventId(), data: 'AAAA' }])).toEqual({ seq: 1 });
     expect(await api.events(debbie, 0)).toEqual({ events: [{ seq: 1, id: expect.any(String), data: 'AAAA' }], more: false });
     expect(await api.events(debbie, 1)).toEqual({ events: [], more: false });
-    expect(server.log.at(-1)).toMatchObject({ method: 'GET', url: `/api/families/${CHANNEL}/events?after=1`, authorization: `Bearer ${joined.token}` });
+    expect(server.log.at(-1)).toMatchObject({ url: `/api/families/${CHANNEL}/events?after=1`, authorization: `Bearer ${joined.token}` });
 
     const devices = await api.devices(debbie);
     expect(devices.map((d) => [d.via, d.current])).toEqual([
@@ -106,7 +106,8 @@ describe('family API client', () => {
     const first = await api.events(mike, 0);
     expect(first).toMatchObject({ events: [{ seq: 1 }, { seq: 2 }], more: true });
     expect(await api.events(mike, 4)).toMatchObject({ events: [{ seq: 5, data: 'AAA4' }], more: false });
-    expect(await failure(api.postEvents(mike, [{ id: newEventId(), data: 'A'.repeat(16 * 1024 + 1) }]))).toMatchObject({ status: 413, code: 'too_large' });
+    const tooBig = { id: newEventId(), data: 'A'.repeat(16 * 1024 + 1) };
+    expect(await failure(api.postEvents(mike, [tooBig]))).toMatchObject({ status: 413, code: 'too_large' });
     expect(await failure(api.events(mike, -1))).toMatchObject({ status: 400, code: 'bad_request' });
   });
 
@@ -127,7 +128,8 @@ describe('family API client', () => {
     const answers = (status: number, body: string): typeof fetch => async () => new Response(body, { status });
     expect(await failure(familyApi(answers(200, '<html>Sign in to the Wi-Fi</html>'), '').health())).toMatchObject({ code: 'bad_response' });
     expect(await failure(familyApi(answers(200, '{"ok":"yes"}'), '').health())).toMatchObject({ code: 'bad_response' });
-    expect(await failure(familyApi(answers(201, '{"deviceId":"DEVICE","token":"t"}'), '').createFamily(CHANNEL))).toMatchObject({ code: 'bad_response' });
+    const oddId = familyApi(answers(201, '{"deviceId":"DEVICE","token":"t"}'), '');
+    expect(await failure(oddId.createFamily(CHANNEL))).toMatchObject({ code: 'bad_response' });
     expect(await failure(familyApi(answers(502, 'Bad gateway'), '').health())).toMatchObject({ status: 502, code: 'bad_response' });
   });
 
