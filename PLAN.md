@@ -69,7 +69,7 @@ Changes this needs in the current model:
 
 - Adding a pass is the first event in its history, so it reaches every phone like any other event.
 - The app treats whoever adds the pass as the buyer. A "bought by" choice in the add form would cover the case where one person buys and another adds.
-- **Purchase date.** The app only sees the moment a pass is added. The order number appears to start with the purchase date (`20261023-…`), and on the one pass examined that date plus 120 days equals the expiration date. When an order number is present the entry can read "Purchased Oct 23, added by Mike on Dec 3". Confirm against a second pass before relying on it.
+- **Purchase date.** The app only sees the moment a pass is added. The order number starts with the purchase date (`20261023-…`), and on both passes examined (a vehicle pass and a passenger pass bought six weeks apart) that date plus 120 days equals the expiration date. When an order number is present the entry can read "Purchased Oct 23, added by Mike on Dec 3".
 
 #### Linking a phone
 
@@ -184,12 +184,17 @@ One real pass was checked: a children's museum membership. Its QR code holds onl
 
 - **Paste the number or scan the code**, as now.
 - **A screenshot**, as now, with a general reader for layouts that aren't the ferry pass: find the code and the expiration date, and offer the rest as editable fields.
-- **An Apple Wallet file (`.pkpass`).** When an issuer offers "Add to Apple Wallet", the download is a zip file containing `pass.json`, which states exactly what the app wants: the code's content and type, the organization, a description, the expiration date and every labelled field, plus the logo images. The app can open it entirely on the phone, with no server and no need to check the file's signature. This is more reliable than reading a screenshot.
+- **An Apple Wallet file (`.pkpass`).** Built in 0.3.0 for ferry passes. When an issuer offers "Add to Apple Wallet", the download is a zip file containing `pass.json`, which states exactly what the app wants: the code's content and type, the organization, a description, the expiration date and every labelled field, plus the logo images. The app opens it entirely on the phone, with no server and without checking the file's signature. This is more reliable than reading a screenshot.
   - The person picks the file in the add form. Receiving it straight from the phone's share or "open with" list needs the share-target work in the backlog.
+  - Still to do for other kinds of passes: keep the labelled fields and logo, and draw codes that aren't QR codes. Today a pass whose only code is another kind is read with a warning that the QR code shown may not scan.
   - An iPhone user can also send a pass from Apple Wallet as this kind of file.
   - It only helps when the issuer offers Apple Wallet. **WSF does**: a mobile pass can be downloaded in Apple Wallet format, so ferry passes can come in this way too, with paste and screenshot as the fallback.
   - Google Wallet imports the same file, so supporting it covers passes offered for either wallet in this form.
-  - To check in a real WSF file before building: which fields it carries (rides, expiration, order number), and whether it names a web address for updates. Apple Wallet passes can name one so the wallet can fetch changes; if WSF's does, it may be a way to read the rides left, which the store's web pages don't allow. Unverified.
+  - What a real WSF file holds (one passenger pass examined):
+    - The pass number as a QR code, and the same number again as a PDF417 code.
+    - The product name ("Mu-Cl Adult Passenger 10 Ride"), the expiration date as text (MM/DD/YY) and the order number, under the same labels the wallet screenshot shows.
+    - **No rides left, and no update address.** Apple Wallet passes can name a web address the wallet uses to fetch changes; WSF's does not, so the file is no way to read the balance. The count still comes from what the phones record.
+    - It is issued through a ticketing vendor's Apple Wallet account, not one of WSF's own.
 - **An "Add to Google Wallet" link.** Google Wallet has no pass file; a pass arrives as a link. Some of these links carry the pass's details inside the link, which the app could read when the link is pasted in. Others carry only a reference to details held by Google, which it can't. Untested.
 
 There is no way to read passes back out of Google Wallet, so a pass already saved there has to be added from its original file, email or a screenshot.

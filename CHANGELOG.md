@@ -2,6 +2,11 @@
 
 All notable changes are listed here. The app follows [Semantic Versioning](https://semver.org/).
 
+## 0.3.0
+
+- Add a pass from WSF's "Add to Apple Wallet" download. Choose the `.pkpass` file in the add form and the pass number, type, name, rides, expiration date and order number are filled in from it. This is more exact than a screenshot, needs nothing downloaded first, and works offline.
+- The add form's button is now "Read from a file…" and takes either a wallet file or a picture.
+
 ## 0.2.6
 
 - PLAN.md corrected: WSF does offer its mobile passes as Apple Wallet files, so the planned file import covers ferry passes too. Nothing in the app changes.
