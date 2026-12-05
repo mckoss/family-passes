@@ -8,10 +8,9 @@ import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 
 const GREEN = '#00694e';
-const INK = '#0b3b2e'; // eyes and smiles
 const AMBER = '#ffbf3f';
 const CORAL = '#ff8566';
-const CREAM = '#ffe6c2';
+const SKY = '#8fd3ff';
 
 const n = (v) => +v.toFixed(2);
 
@@ -28,35 +27,32 @@ function ticket(x, y, w, h, r, notch) {
   );
 }
 
-// A round face: two eyes and a smile. `dx` nudges the features sideways; `ring` outlines the head.
-function face(cx, cy, r, fill, { dx = 0, ring = false } = {}) {
-  const fx = cx + dx;
-  const ex = r * 0.36;
-  const ey = cy - r * 0.08;
-  const er = Math.max(r * 0.12, 0.9);
-  const sx = r * 0.4;
-  const sy = cy + r * 0.3;
-  const outline = ring ? ` stroke="${GREEN}" stroke-width="2.2"` : '';
-  return (
-    `<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(r)}" fill="${fill}"${outline}/>` +
-    `<circle cx="${n(fx - ex)}" cy="${n(ey)}" r="${n(er)}" fill="${INK}"/>` +
-    `<circle cx="${n(fx + ex)}" cy="${n(ey)}" r="${n(er)}" fill="${INK}"/>` +
-    `<path d="M${n(fx - sx)} ${n(sy)}Q${n(fx)} ${n(sy + r * 0.42)} ${n(fx + sx)} ${n(sy)}" fill="none" stroke="${INK}" stroke-width="${n(Math.max(r * 0.15, 1.1))}" stroke-linecap="round"/>`
-  );
+// A head and neck in profile, facing right, drawn in a box 25 wide and 34 tall: the back of the
+// head on the left, then forehead, nose, lips and chin down the right side.
+const PROFILE =
+  'M5.5 34V24.5C1.5 21.5 0 17 0 12.5C0 5 5.5 0 12.5 0C18.5 0 22 3.6 22 8.6' +
+  'C22 9.6 21.8 10.4 22 11.2L24.8 15.6C25.1 16.2 24.8 16.7 24.2 16.8L22.6 17.1' +
+  'L23 19C23.1 19.5 22.9 19.9 22.4 20.1L22.7 21.5C23 24 21.5 25.3 19.3 25.2L16.2 25V34Z';
+
+// One person: the profile scaled by `k` with its top-left corner at (x, y).
+function head(x, y, k, fill) {
+  return `<path transform="translate(${n(x)} ${n(y)}) scale(${n(k)})" d="${PROFILE}" fill="${fill}" stroke="${GREEN}" stroke-width="${n(1.9 / k)}" stroke-linejoin="round"/>`;
 }
 
-// A family (two adults and a child) peeking over the pass they share.
-// `maskable` shrinks the art into the central 80% circle that every launcher mask keeps.
+// A family, in profile, standing behind the pass they share: three heads in three colors, each
+// one further back smaller, with its face showing past the one in front. `maskable` shrinks the
+// art into the central 80% circle that every launcher mask keeps.
 function svg({ rounded, maskable = false }) {
   const art =
-    face(18.5, 22, 11.5, AMBER, { dx: -0.8 }) +
-    face(46.5, 21.5, 11, CORAL, { dx: 0.8 }) +
-    face(32.5, 27.6, 8.8, CREAM, { ring: true }) +
+    head(36, 11.6, 0.74, SKY) +
+    head(23.5, 8, 0.86, CORAL) +
+    head(9.5, 4.5, 1, AMBER) +
     '\n' +
-    `<path d="${ticket(7, 34, 50, 20.5, 4.5, 3.6)}" fill="#fff" stroke="${GREEN}" stroke-width="2.2"/>` +
+    // No outline on the pass: the necks run straight down behind it.
+    `<path d="${ticket(7, 35, 50, 20, 4.5, 3.6)}" fill="#fff"/>` +
     // On the pass: a code block and two lines.
-    `<path d="M14 38.75h11v11h-11zM16.7 41.45v5.6h5.6v-5.6zM18.2 42.95h2.6v2.6h-2.6z" fill="${GREEN}" fill-rule="evenodd"/>` +
-    `<path d="M31 41.4h17.5M31 47.1h10.5" stroke="${GREEN}" stroke-width="3" stroke-linecap="round" opacity=".5"/>`;
+    `<path d="M14 39.5h11v11h-11zM16.7 42.2v5.6h5.6v-5.6zM18.2 43.7h2.6v2.6h-2.6z" fill="${GREEN}" fill-rule="evenodd"/>` +
+    `<path d="M31 42.1h17.5M31 47.8h10.5" stroke="${GREEN}" stroke-width="3" stroke-linecap="round" opacity=".5"/>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
 <rect width="64" height="64" ${rounded ? 'rx="14"' : ''} fill="${GREEN}"/>
 ${maskable ? `<g transform="translate(32 32) scale(.8) translate(-32 -32)">${art}</g>` : art}
