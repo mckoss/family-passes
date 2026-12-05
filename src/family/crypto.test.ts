@@ -1,7 +1,19 @@
 import { createHash, hkdfSync } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { CodecError, concat, fromBase64Url, fromUtf8, randomBytes, toBase64Url, toHex, utf8 } from './codec';
-import { CryptoError, decryptOp, deriveKeys, encryptOp, newCode, newEventId, newFamilyKey, sha256Hex } from './crypto';
+import {
+  CryptoError,
+  decryptBlob,
+  decryptOp,
+  deriveKeys,
+  encryptBlob,
+  encryptOp,
+  newCode,
+  newEventId,
+  newFamilyKey,
+  newPhotoId,
+  sha256Hex,
+} from './crypto';
 
 describe('codec', () => {
   it('round-trips bytes of every length through base64url', () => {
@@ -134,5 +146,39 @@ describe('encrypted events', () => {
     await expect(decryptOp(keys, await seal(utf8('{"v":1,')))).rejects.toThrow(CryptoError);
     await expect(decryptOp(keys, await seal(Uint8Array.of(0xff, 0xfe)))).rejects.toThrow(CryptoError);
     expect(await decryptOp(keys, await seal(utf8('[1,2]')))).toEqual([1, 2]); // JSON, though no op: readOp's business
+  });
+});
+
+describe('encrypted photos', () => {
+  const ID = 'AAAAAAAAAAAAAAAAAAAAAA';
+  const photo = Uint8Array.from({ length: 5000 }, (_, i) => (i * 7) % 256);
+
+  it('round-trips the bytes, with a fresh IV every time', async () => {
+    const keys = await deriveKeys(newFamilyKey());
+    const a = await encryptBlob(keys, ID, photo);
+    const b = await encryptBlob(keys, ID, photo);
+    expect(a).not.toEqual(b);
+    expect(a[0]).toBe(1);
+    expect(a.length).toBe(photo.length + 1 + 12 + 16);
+    expect(await decryptBlob(keys, ID, a)).toEqual(photo);
+    expect(newPhotoId()).toMatch(/^[A-Za-z0-9_-]{22}$/);
+  });
+
+  it('refuses a photo filed under another ID, from another family, damaged or of another version', async () => {
+    const keys = await deriveKeys(newFamilyKey());
+    const sealed = await encryptBlob(keys, ID, photo);
+    await expect(decryptBlob(keys, 'BBBBBBBBBBBBBBBBBBBBBB', sealed)).rejects.toBeInstanceOf(CryptoError);
+    await expect(decryptBlob(await deriveKeys(newFamilyKey()), ID, sealed)).rejects.toBeInstanceOf(CryptoError);
+    const flipped = new Uint8Array(sealed);
+    flipped[100] ^= 1;
+    await expect(decryptBlob(keys, ID, flipped)).rejects.toBeInstanceOf(CryptoError);
+    await expect(decryptBlob(keys, ID, concat(Uint8Array.of(2), sealed.slice(1)))).rejects.toBeInstanceOf(CryptoError);
+    await expect(decryptBlob(keys, ID, sealed.slice(0, 20))).rejects.toBeInstanceOf(CryptoError);
+  });
+
+  it('an event can’t be read as a photo', async () => {
+    const keys = await deriveKeys(newFamilyKey());
+    const event = fromBase64Url(await encryptOp(keys, { v: 1 }));
+    await expect(decryptBlob(keys, ID, event)).rejects.toBeInstanceOf(CryptoError);
   });
 });

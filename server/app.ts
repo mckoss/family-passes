@@ -9,8 +9,10 @@ import { clientAddress, rateLimiter } from './ratelimit.ts';
 import { createStatic } from './static.ts';
 
 export interface Limits {
-  /** Largest request body, in bytes. */
+  /** Largest JSON request body, in bytes. */
   bodyBytes: number;
+  /** Largest blob, in bytes. */
+  blobBytes: number;
   /** Longest `data` of one event, in characters of base64url. */
   dataChars: number;
   /** Most events in one upload. */
@@ -19,6 +21,10 @@ export interface Limits {
   pageEvents: number;
   /** Most events in a channel. */
   channelEvents: number;
+  /** Most blobs in a channel. */
+  channelBlobs: number;
+  /** Most bytes a channel may hold: the `data` of all its events plus all its blobs. */
+  channelBytes: number;
   /** Most devices in a channel. */
   devices: number;
   /** Most outstanding invites in a channel. */
@@ -34,10 +40,13 @@ export interface Limits {
 
 export const DEFAULT_LIMITS: Limits = {
   bodyBytes: 256 * 1024,
+  blobBytes: 512 * 1024,
   dataChars: 16 * 1024,
   uploadEvents: 200,
   pageEvents: 500,
   channelEvents: 20_000,
+  channelBlobs: 500,
+  channelBytes: 25 * 1024 * 1024,
   devices: 20,
   invites: 20,
   inviteLifeMs: 24 * 60 * 60_000,
@@ -69,7 +78,10 @@ export interface App {
 
 interface Reply {
   status: number;
+  /** Sent as JSON. */
   body?: unknown;
+  /** Sent as they are, in place of `body`. */
+  bytes?: Uint8Array;
   headers?: Record<string, string>;
 }
 
@@ -77,14 +89,17 @@ interface Call {
   channel: string;
   /** The caller's device ID; empty on calls that need no token. */
   device: string;
+  /** The parsed JSON body of a POST. */
   body: unknown;
+  /** The body of a PUT, as it arrived. */
+  bytes: Uint8Array;
   /** The last path segment of calls on one item. */
   id: string;
   query: URLSearchParams;
 }
 
 interface Route {
-  method: 'GET' | 'POST' | 'DELETE';
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE';
   /** The path segment after the channel. */
   resource: string;
   auth: boolean;
@@ -116,10 +131,11 @@ const MINUTE = 60_000;
 const CHANNEL_ID = /^[0-9a-f]{32}$/;
 const DEVICE_ID = /^[0-9a-f]{12}$/;
 const SHA256 = /^[0-9a-f]{64}$/;
-/** 16 bytes as base64url: an invite or recovery code, or an event's id. */
+/** 16 bytes as base64url: an invite or recovery code, or the id of an event or a blob. */
 const CODE = /^[A-Za-z0-9_-]{22}$/;
 const BASE64URL = /^[A-Za-z0-9_-]+$/;
 const BEARER = /^Bearer ([A-Za-z0-9_-]{43})$/i;
+const BINARY = 'application/octet-stream';
 const FAMILY_PATH = /^\/api\/families\/([^/]+)\/([a-z]+)(?:\/([^/]+))?$/;
 
 const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
@@ -143,8 +159,8 @@ function field(body: unknown, key: string, pattern: RegExp): string {
   return v;
 }
 
-/** Reads a JSON body of at most `limit` bytes. Anything beyond that is discarded as it arrives. */
-function readJson(req: IncomingMessage, limit: number): Promise<unknown> {
+/** Reads a body of at most `limit` bytes. Anything beyond that is discarded as it arrives. */
+function readBody(req: IncomingMessage, limit: number): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const refuse = () => {
       req.removeAllListeners('data');
@@ -159,16 +175,30 @@ function readJson(req: IncomingMessage, limit: number): Promise<unknown> {
       if (size > limit) refuse();
       else chunks.push(chunk);
     });
-    req.on('end', () => {
-      try {
-        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
-      } catch {
-        reject(badRequest('The request body is not valid JSON.'));
-      }
-    });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
     // The client went away mid-body; whatever is answered will not be read.
     req.on('error', () => reject(badRequest('The request body did not arrive.')));
   });
+}
+
+async function readJson(req: IncomingMessage, limit: number): Promise<unknown> {
+  const body = await readBody(req, limit);
+  try {
+    return JSON.parse(body.toString('utf8'));
+  } catch {
+    throw badRequest('The request body is not valid JSON.');
+  }
+}
+
+/** Reads the body of a blob upload, which is taken as it comes and never looked into. */
+async function readBlob(req: IncomingMessage, limit: number): Promise<Buffer> {
+  // Checked first, so that a body sent as anything else is not read at all.
+  if (req.headers['content-type']?.trim().toLowerCase() !== BINARY) {
+    throw badRequest(`A blob must be sent with the content type ${BINARY}.`);
+  }
+  const body = await readBody(req, limit);
+  if (body.length === 0) throw badRequest('The request body is empty.');
+  return body;
 }
 
 export function createApp(options: AppOptions): App {
@@ -180,6 +210,17 @@ export function createApp(options: AppOptions): App {
   const requests = rateLimiter(limits.requestsPerMinute, MINUTE);
   const joins = rateLimiter(limits.joinsPerMinute, MINUTE);
   const serveStatic = createStatic(options.staticDir);
+
+  function checkBlobId(id: string): void {
+    if (!CODE.test(id)) throw badRequest('That is not a blob ID.');
+  }
+
+  const storageFull = () =>
+    new HttpError(
+      409,
+      'storage_full',
+      `This family has no room for this: it can hold ${limits.channelBytes} bytes and ${limits.channelBlobs} blobs.`,
+    );
 
   const routes: Route[] = [
     {
@@ -258,9 +299,58 @@ export function createApp(options: AppOptions): App {
           return { id, data: field(e, 'data', BASE64URL) };
         });
         store.touch(channel, device, now());
-        const seq = store.addEvents(channel, events, now(), limits.channelEvents);
-        if (seq === null) throw new HttpError(409, 'channel_full', `This family has reached ${limits.channelEvents} events.`);
+        const seq = store.addEvents(channel, events, now(), limits.channelEvents, limits.channelBytes);
+        if (seq === 'channel_full') throw new HttpError(409, seq, `This family has reached ${limits.channelEvents} events.`);
+        if (seq === 'storage_full') throw storageFull();
         return { status: 200, body: { seq } };
+      },
+    },
+    {
+      method: 'GET',
+      resource: 'blobs',
+      auth: true,
+      run({ channel, device }) {
+        store.touch(channel, device, now());
+        return { status: 200, body: { blobs: store.blobs(channel), used: store.usage(channel), limit: limits.channelBytes } };
+      },
+    },
+    {
+      method: 'PUT',
+      resource: 'blobs',
+      auth: true,
+      item: true,
+      run({ channel, device, id, bytes }) {
+        checkBlobId(id);
+        store.touch(channel, device, now());
+        const put = store.putBlob(channel, id, bytes, now(), limits.channelBlobs, limits.channelBytes);
+        if (!put) throw storageFull();
+        // 200 says the family already had this blob, which was left as it is: a retry is safe.
+        return { status: put.created ? 201 : 200, body: { size: put.size } };
+      },
+    },
+    {
+      method: 'GET',
+      resource: 'blobs',
+      auth: true,
+      item: true,
+      run({ channel, device, id }) {
+        checkBlobId(id);
+        store.touch(channel, device, now());
+        const bytes = store.blob(channel, id);
+        if (!bytes) throw notFound('This family has no such blob.');
+        return { status: 200, bytes };
+      },
+    },
+    {
+      method: 'DELETE',
+      resource: 'blobs',
+      auth: true,
+      item: true,
+      run({ channel, device, id }) {
+        checkBlobId(id);
+        store.touch(channel, device, now());
+        store.deleteBlob(channel, id);
+        return { status: 204 };
       },
     },
     {
@@ -337,7 +427,8 @@ export function createApp(options: AppOptions): App {
       if (!device) throw new HttpError(401, 'unauthorized', 'This device is not part of this family.');
     }
     const body = method === 'POST' ? await readJson(req, limits.bodyBytes) : undefined;
-    return found.run({ channel, device, body, id: match[3] ?? '', query });
+    const bytes = method === 'PUT' ? await readBlob(req, limits.blobBytes) : new Uint8Array();
+    return found.run({ channel, device, body, bytes, id: match[3] ?? '', query });
   }
 
   async function api(req: IncomingMessage, res: ServerResponse, path: string, query: URLSearchParams): Promise<void> {
@@ -354,13 +445,13 @@ export function createApp(options: AppOptions): App {
         reply = { status: 500, body: { error: { code: 'internal', message: 'Something went wrong on the server.' } } };
       }
     }
-    const json = reply.body === undefined ? undefined : JSON.stringify(reply.body);
+    const content = reply.bytes ?? (reply.body === undefined ? undefined : Buffer.from(JSON.stringify(reply.body)));
     res.writeHead(reply.status, {
       'Cache-Control': 'no-store',
-      ...(json === undefined ? {} : { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(json) }),
+      ...(content === undefined ? {} : { 'Content-Type': reply.bytes ? BINARY : 'application/json', 'Content-Length': content.length }),
       ...reply.headers,
     });
-    res.end(json);
+    res.end(content);
     log(`${req.method} ${route} ${reply.status} ${(performance.now() - started).toFixed(1)}ms`);
   }
 
@@ -376,7 +467,7 @@ export function createApp(options: AppOptions): App {
     res.setHeader('Vary', 'Origin');
     if (req.method !== 'OPTIONS') return false;
     res.writeHead(204, {
-      'Access-Control-Allow-Methods': 'GET, POST, DELETE',
+      'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE',
       'Access-Control-Allow-Headers': 'Authorization, Content-Type',
       'Access-Control-Max-Age': '600',
     });

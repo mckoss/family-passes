@@ -45,3 +45,9 @@ export function timeLeft(ms: number): string {
   if (ms > MINUTE) return `${Math.ceil(ms / MINUTE)} minutes`;
   return 'Less than a minute';
 }
+
+/** A number of bytes as megabytes: "0.4 MB", "25 MB". Small amounts keep one decimal place. */
+export function megabytes(bytes: number): string {
+  const mb = bytes / (1024 * 1024);
+  return `${mb >= 10 || Number.isInteger(mb) ? Math.round(mb) : mb.toFixed(1)} MB`;
+}

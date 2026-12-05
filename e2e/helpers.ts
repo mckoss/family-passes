@@ -110,9 +110,11 @@ export const OFFLINE_ERRORS = [/ERR_INTERNET_DISCONNECTED/, /Failed to load reso
 export const refused = (status: number): RegExp => new RegExp(`the server responded with a status of ${status}`);
 
 export interface NewPass {
+  /** Empty for a pass without one, which only a pass of kind 'other' can be. */
   number: string;
-  kind?: 'vehicle' | 'passenger';
+  kind?: 'vehicle' | 'passenger' | 'other';
   name?: string;
+  notes?: string;
   total?: number;
   remaining?: number;
   expires?: string;
@@ -128,6 +130,7 @@ export async function addPass(page: Page, p: NewPass): Promise<void> {
   if (p.total !== undefined) await page.fill('#f-total', String(p.total));
   if (p.remaining !== undefined) await page.fill('#f-remaining', String(p.remaining));
   if (p.expires !== undefined) await page.fill('#f-expires', p.expires);
+  if (p.notes !== undefined) await page.fill('#f-notes', p.notes);
   await page.click('#pass-save');
   await expect(page.locator('#pass-dialog')).toBeHidden();
   await expect(page.locator('#view-pass')).toBeVisible();

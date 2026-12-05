@@ -52,11 +52,13 @@ interface Phone {
   name: string;
   passes: Pass[];
   engine: FamilyEngine;
+  /** The photos kept on the phone, by ID. */
+  photos: Map<string, Uint8Array>;
 }
 
 let ids = 0;
 function phone(name: string, passes: Pass[] = []): Phone {
-  const p: Phone = { name, passes, engine: undefined as unknown as FamilyEngine };
+  const p: Phone = { name, passes, engine: undefined as unknown as FamilyEngine, photos: new Map() };
   p.engine = new FamilyEngine({
     fetch,
     storage: new MemoryStorage(),
@@ -68,6 +70,11 @@ function phone(name: string, passes: Pass[] = []): Phone {
     getUser: () => p.name,
     newId: () => `id${++ids}`,
     onChange: () => {},
+    photos: {
+      list: async () => [...p.photos.keys()],
+      get: async (id) => p.photos.get(id) ?? null,
+      put: async (id, bytes) => void p.photos.set(id, bytes),
+    },
   });
   return p;
 }
@@ -80,6 +87,8 @@ const fields = (over: Partial<PassFields>): PassFields => ({
   remaining: 20,
   expires: '2027-04-03',
   order: '20261204-00000001',
+  notes: '',
+  photo: null,
   ...over,
 });
 
@@ -194,5 +203,74 @@ describe('the family engine against the real server', () => {
     expect(numbers(debbie)).toEqual([CAR]);
     expect(remainingOf(pass(debbie, CAR))).toBe(20);
     expect((await mike.engine.devices()).length).toBe(1);
+  });
+
+  it('shares a pass’s photo, which the server holds only encrypted and counts against the family’s 25 MB', async () => {
+    const PHOTO = 'AAAAAAAAAAAAAAAAAAAAAA';
+    // Bytes that would be easy to spot if they were stored as they are.
+    const picture = Uint8Array.from({ length: 200_000 }, (_, i) => (i % 251) ^ 0x5a);
+    const zoo = createPass(fields({ kind: 'other', name: 'Zoo', number: '', total: 0, remaining: 0, order: '', notes: 'Family level', photo: PHOTO }), tick(), 'z1', 'Mike');
+    const mike = phone('Mike', [zoo]);
+    mike.photos.set(PHOTO, picture);
+    await mike.engine.create();
+    expect(mike.engine.status()).toMatchObject({ state: 'active', pending: 0, error: null });
+
+    const invite = await mike.engine.invite();
+    const debbie = phone('Debbie');
+    await debbie.engine.join(invite.link);
+    expect(debbie.passes[0]).toMatchObject({ kind: 'other', name: 'Zoo', total: 0, notes: 'Family level', photo: PHOTO });
+    expect(debbie.photos.get(PHOTO)).toEqual(picture);
+
+    const { channel } = await deriveKeys(parseFamilyLink(invite.link)!.payload.split('.')[0]);
+    const held = store.blob(channel, PHOTO)!;
+    expect(held.length).toBe(picture.length + 29);
+    expect(Buffer.from(held).includes(Buffer.from(picture.slice(0, 32)))).toBe(false);
+    expect(JSON.stringify(store.eventsAfter(channel, 0, 1000))).not.toContain('Zoo');
+    const usage = await debbie.engine.storage();
+    expect(usage.limit).toBe(25 * 1024 * 1024);
+    expect(usage.used).toBeGreaterThan(held.length);
+    expect(usage.used).toBeLessThan(held.length + 20_000);
+
+    // The pass deleted on one phone: the photo goes from the server once the other has heard.
+    tick();
+    await change(debbie, []);
+    expect(store.blobs(channel)).toEqual([]);
+    await mike.engine.sync();
+    expect(mike.passes).toEqual([]);
+    expect((await mike.engine.storage()).used).toBeLessThan(20_000);
+  });
+
+  it('refuses a photo when the family is full, and takes it once there is room', async () => {
+    // A server with room for very little, to reach the limit without megabytes of test data.
+    server.closeAllConnections();
+    await new Promise((done) => server.close(done));
+    const app = createApp({ store, staticDir: '/nonexistent', version: 'test', now: () => clock, limits: { channelBytes: 50_000 } });
+    server = createServer(app.handler);
+    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+
+    const A = 'AAAAAAAAAAAAAAAAAAAAAA';
+    const B = 'BBBBBBBBBBBBBBBBBBBBBB';
+    const other = (name: string, photo: string) => createPass(fields({ kind: 'other', name, number: '', total: 0, remaining: 0, order: '', photo }), tick(), name, 'Mike');
+    const mike = phone('Mike', [other('Zoo', A), other('Pool', B)]);
+    mike.photos.set(A, new Uint8Array(30_000).fill(7));
+    mike.photos.set(B, new Uint8Array(30_000).fill(9));
+    await mike.engine.create();
+    // Both passes are shared; only one photo fitted.
+    expect(mike.engine.status()).toMatchObject({ state: 'active', pending: 0 });
+    expect(mike.engine.status().error).toMatch(/storage is full/);
+    const debbie = phone('Debbie');
+    await debbie.engine.join((await mike.engine.invite()).link);
+    expect(debbie.passes.map((p) => p.name).sort()).toEqual(['Pool', 'Zoo']);
+    expect(debbie.photos.size).toBe(1);
+
+    // The pass whose photo fitted is deleted: now the other photo goes up.
+    const fitted = [...debbie.photos.keys()][0];
+    tick();
+    await change(mike, mike.passes.filter((p) => p.photo !== fitted));
+    expect(mike.engine.status().error).toBeNull();
+    await debbie.engine.sync();
+    expect([...debbie.photos.keys()].sort()).toEqual([A, B]);
+    expect(debbie.passes).toHaveLength(1);
   });
 });

@@ -42,9 +42,12 @@ const hasPopover = typeof toastEl.showPopover === 'function';
 if (!hasPopover) toastEl.removeAttribute('popover');
 let toastTimer = 0;
 
-/** The modal dialog on top, if one is open. */
+/**
+ * The modal dialog on top, if one is open. The PIN lock's screen (lockui.ts) doesn't count: nothing
+ * of the app is shown in it, so a toast raised while the app is locked waits behind it, undrawn.
+ */
 const topModal = (): HTMLDialogElement | undefined =>
-  [...document.querySelectorAll<HTMLDialogElement>('dialog[open]')].filter((d) => d.matches(':modal')).at(-1);
+  [...document.querySelectorAll<HTMLDialogElement>('dialog[open]')].filter((d) => d.matches(':modal') && d.id !== 'lock-dialog').at(-1);
 
 /**
  * Everything outside an open modal dialog is inert, a toast drawn above it included: a tap on it
@@ -71,6 +74,8 @@ export function hideToast(): void {
  * everything outside a modal is inert and a live region there stays silent.
  */
 export function announce(message: string): void {
+  // Behind the PIN lock (lockui.ts) nothing of the app is read out, as nothing of it is shown.
+  if (document.documentElement.classList.contains('locked')) return;
   const doc = document as Document & { ariaNotify?: (text: string) => void };
   if (typeof doc.ariaNotify === 'function') {
     doc.ariaNotify(message);

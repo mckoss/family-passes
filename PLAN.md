@@ -61,9 +61,9 @@ A phone works out what to send by comparing its passes with a record of what the
 
 One small Node service with no dependencies (`server/`), on Railway, storing SQLite on a volume. It serves the landing page and the app as well as the API, so everything is one origin.
 
-- **What it stores:** channel IDs, device IDs with hashes of their tokens, hashes of invitation and recovery codes, and encrypted events with the time they arrived.
+- **What it stores:** channel IDs, device IDs with hashes of their tokens, hashes of invitation and recovery codes, encrypted events with the time they arrived, and encrypted photos under their IDs.
 - **What it can see:** those, plus the size and timing of events and network addresses. Not pass numbers, names, counts, which pass an event is about, or which person a phone belongs to.
-- **Limits:** request and event sizes, events and phones per family, and requests per address. Requests that change anything are accepted only from the app's own origin.
+- **Limits:** request, event and photo sizes, events and phones per family, 25 MB stored per family, and requests per address. Requests that change anything are accepted only from the app's own origin.
 - **Retention:** a family with no activity for 18 months is deleted. Passes expire well inside that.
 - **Refuses to start on Railway without a volume,** so a misconfigured deploy cannot quietly lose every family.
 
@@ -91,29 +91,57 @@ The old app at `mckoss.com/wsf-pass-manager/` and this one are separate sites to
 - **Re-keying on removal.** See the limits above.
 - **A hosted database (Firestore) or a Cloudflare Worker.** Either would work; a small service beside the other things hosted for mckoss.com keeps the app free of a large client library and keeps the data in one SQLite file.
 
-## Proposed: other kinds of passes
-
-**Status:** direction agreed, not designed in detail, not built.
-
-### Direction
-
-- The app becomes a **family pass manager**: any pass the family uses together, such as a museum membership, alongside the ferry passes.
-- Ferry passes stay as built-in presets (20 and 10 rides, the screenshot reader, the WSF links).
-- Done in 0.4.0: the app is now "Family Passes" at its own address, `family-passes.mckoss.com`; see "Bringing in passes from the old address" above.
-- Passes are not moved into Google Wallet. See "Considered and set aside" below.
+## Built: other passes, photos and the PIN lock (1.1.0)
 
 ### A general pass type
 
-What differs from a ferry pass:
+A pass can be of kind "Other": a membership, a punch card, a library card. What differs from a ferry pass:
 
-- **The ride count is optional.** A membership is unlimited until it expires, so the counter and "Use 1 ride" are hidden. A visit log ("Debbie visited Dec 5") stays possible.
-- **More details to show.** Labelled fields such as member name, membership name, level and member ID, since staff may ask for them. The ID is not always the number in the code.
-- **Notes**, for things like reciprocal admission elsewhere.
+- **Only a name is needed.** The number, the expiration date and the count are optional.
+- **The count is optional.** With none, the counter and its buttons are hidden. With one ("Uses on the pass"), uses are counted down, recorded and undone like rides.
+- **A pass with no number** is still matched between phones by number, so it gets a made-up one (`nocode-` and the pass's own ID) that is never shown or drawn.
+- **Notes**, on any kind of pass, hold what staff may ask for: the member's name, the level, where it is accepted. Free text was chosen over a list of labelled fields: it covers the same ground with nothing to design or explain.
+- **No WSF links** ("Check on WSF", the order number) on these passes.
+
+One real pass was checked: a children's museum membership. Its QR code holds only the nine-digit number printed under it, so the app can redraw the identical code.
+
+### A photo of the pass
+
+Any pass can have one photo, for venues that want to see the card, and for cards whose code the app can't draw.
+
+- **Made small on the phone.** The picture is scaled to at most 1600 pixels a side and saved as a JPEG of at most 300 KB, stepping the size and quality down until it fits. Redrawing it also drops what the camera wrote into the file, such as the place.
+- **Kept apart from the passes.** Passes live in the browser's small key-value storage; photos live in IndexedDB. A pass names its photo by a random ID.
+- **Shared encrypted.** In a family the photo is encrypted with the family's content key, bound to its ID and the family, and stored on the server as one blob. Phones fetch the photos they lack. The details are in [docs/family-protocol.md](docs/family-protocol.md).
+- **25 MB per family** on the server, for its history and photos together, which is at least 80 photos. The app says when the family is full; the pass is still shared, and the photo follows once there is room.
+- **Tidied up.** A photo no pass uses any more is deleted from the phone, and from the server by the phones that knew it. Each time the app starts it checks the server's list, sends again a photo the server has lost, and after a day deletes one that nothing uses.
+- **In backups, not in phone-to-phone codes.** A backup file carries the photos. A QR code can't, so a pass copied that way arrives without its picture and says so.
+
+Limits:
+
+- **Phones running an older version** ignore a pass of kind "Other" and drop notes and photos from passes they do read. One of them editing a pass removes its notes and photo for everyone. The app updates itself, so this passes quickly.
+- **A backup file is not encrypted.** It holds pass numbers and photos as they are.
+
+### PIN lock
+
+Optional, per phone: Settings → "Set a PIN", 4 to 12 digits. The app then asks for it at every start and after more than a minute out of view.
+
+- **What is stored:** a random salt and the PBKDF2 hash of the PIN, never the PIN. It stays on the phone.
+- **Wrong tries:** five in a row start a 30-second wait, which doubles with each further wrong try, up to 15 minutes. It survives a restart.
+- **Forgotten PIN:** there is no way to recover it. "Forgot your PIN?" erases this phone's passes, photos and family link, after taking the phone out of the family if it can. The family's passes come back when the phone joins again; passes only this phone had are gone unless there is a backup.
+
+What it is and isn't:
+
+- **It is a lock on the app's screen,** against someone who picks up the unlocked phone.
+- **It is not encryption of what the phone stores.** Encrypting with a key made from a 4-digit PIN would not help: there are only 10,000 PINs to try. Someone able to read the browser's storage directly is kept out by the phone's own lock, not this one.
+
+## Not built: more for other passes
+
+**Status:** ideas, not designed.
+
+- **Other code types.** Membership cards often use striped barcodes (Code 128) or PDF417 and Aztec codes. The app draws and reads only QR codes; the others need a barcode library. Until then a photo of the card stands in.
 - **A link per pass**, in place of "Check on WSF" and the buy link.
-- **Other code types.** Membership cards often use striped barcodes (Code 128) or PDF417 and Aztec codes. The app draws and reads only QR codes today, so this needs a barcode library.
-- **Possibly a photo of the card**, for venues that want to see it. Photos are far larger than events, which matters for the sync server.
-
-One real pass was checked: a children's museum membership. Its QR code holds only the nine-digit number printed under it, so the app can redraw the identical code. Today's app reads that number from a screenshot but nothing else, and files it as a vehicle pass with 20 rides.
+- **A general screenshot reader** for layouts that aren't the ferry pass: find the code and the expiration date, and offer the rest as editable fields.
+- **A visit log** for passes without a count ("Debbie visited Dec 5").
 
 ### Ways to add a pass
 
@@ -121,7 +149,7 @@ One real pass was checked: a children's museum membership. Its QR code holds onl
 - **A screenshot**, as now, with a general reader for layouts that aren't the ferry pass: find the code and the expiration date, and offer the rest as editable fields.
 - **An Apple Wallet file (`.pkpass`).** Built in 0.3.0 for ferry passes. When an issuer offers "Add to Apple Wallet", the download is a zip file containing `pass.json`, which states exactly what the app wants: the code's content and type, the organization, a description, the expiration date and every labelled field, plus the logo images. The app opens it entirely on the phone, with no server and without checking the file's signature. This is more reliable than reading a screenshot.
   - The person picks the file in the add form. Receiving it straight from the phone's share or "open with" list needs the share-target work in the backlog.
-  - Still to do for other kinds of passes: keep the labelled fields and logo, and draw codes that aren't QR codes. Today a pass whose only code is another kind is read with a warning that the QR code shown may not scan.
+  - Still to do for other kinds of passes: keep the file's labelled fields (as notes) and logo, and draw codes that aren't QR codes. Today a pass whose only code is another kind is read with a warning that the QR code shown may not scan.
   - An iPhone user can also send a pass from Apple Wallet as this kind of file.
   - It only helps when the issuer offers Apple Wallet. **WSF does**: a mobile pass can be downloaded in Apple Wallet format, so ferry passes can come in this way too, with paste and screenshot as the fallback.
   - Google Wallet imports the same file, so supporting it covers passes offered for either wallet in this form.
@@ -146,7 +174,6 @@ There is no way to read passes back out of Google Wallet, so a pass already save
 ### Open decisions
 
 - Which barcode library, and how much it adds to the app's size.
-- Whether to store a photo of the card, given its effect on sync.
 
 ## Backlog
 
@@ -155,4 +182,5 @@ There is no way to read passes back out of Google Wallet, so a pass already save
 - **Phones outside a family** still sync only when one reads the other's code or link, and a pass deleted on one comes back if another that still has it syncs. A family fixes both.
 - **Compacting a family's events** once a family nears the 20,000-event cap.
 - **Screenshots of the real app on the landing page,** in place of the drawings.
+- **Encrypting the backup file** with a passphrase, now that it can hold photos.
 - **Reminders** before a pass expires. A static site can't schedule notifications while closed, so this would need push or a calendar file to add.

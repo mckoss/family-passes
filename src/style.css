@@ -1218,3 +1218,248 @@ dialog .family-sync {
     border: 1px solid #999;
   }
 }
+
+/* ---------- other passes: notes and the photo ---------- */
+
+textarea {
+  width: 100%;
+  min-height: 84px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  resize: vertical;
+}
+
+/* A hint for a whole row of fields sits where the row's own bottom margin would be. */
+.field-hint {
+  margin: -8px 0 14px;
+}
+
+.notes {
+  max-width: 100%;
+  margin: 8px 0 0;
+  color: var(--text);
+  font-size: 15px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* The photo on the pass view: as wide as the QR card, never taller than half the screen. */
+.photo-card {
+  display: block;
+  width: min(100%, 420px);
+  margin-top: 8px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--surface-2);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  cursor: zoom-in;
+}
+
+.photo-card img {
+  display: block;
+  width: 100%;
+  max-height: 52dvh;
+  object-fit: contain;
+}
+
+.photo-preview {
+  display: block;
+  max-width: 100%;
+  max-height: 180px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  object-fit: contain;
+}
+
+/* The photo full screen, to hold up at a desk. Black around it, whatever the theme. */
+dialog.photo-view {
+  width: 100dvw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: #000;
+}
+
+dialog.photo-view[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+dialog.photo-view img {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  object-fit: contain;
+  cursor: zoom-out;
+}
+
+dialog.photo-view form {
+  display: flex;
+  justify-content: center;
+  padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+}
+
+/* ---------- PIN lock (src/lockui.ts) ---------- */
+
+/* While the app is locked, the lock screen is all there is. Nothing else is drawn: not the page,
+   not a dialog that was open (they are children of body too, though they show in the top layer),
+   not the toast. Undrawn, none of it is in reach of a screen reader either. */
+html.locked body > :not(#lock-dialog) {
+  display: none !important;
+}
+
+/* The lock screen fills the phone's screen, edge to edge. */
+#lock-dialog {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: max(24px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom))
+    max(20px, env(safe-area-inset-left));
+  border: 0;
+  border-radius: 0;
+  background: var(--bg);
+}
+
+#lock-dialog::backdrop {
+  background: var(--bg);
+}
+
+/* Towards the top rather than in the middle: the keypad covers the lower half of a phone's screen. */
+.lock-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(100%, 340px);
+  margin: clamp(8px, 7dvh, 72px) auto 0;
+  text-align: center;
+}
+
+.lock-card h1 {
+  margin: 10px 0 18px;
+  font-size: 24px;
+}
+
+.lock-card h2 {
+  margin: 0 0 10px;
+  font-size: 19px;
+}
+
+#lock-form {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+#lock-form .field {
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+/* Two lines of about the same length, rather than one word left over. */
+#lock-message {
+  text-wrap: balance;
+}
+
+#lock-form .label {
+  font-size: 16px;
+}
+
+#lock-form .btn {
+  width: 100%;
+}
+
+#lock-forgot {
+  width: 100%;
+  text-align: left;
+}
+
+#lock-forgot h2 {
+  text-align: center;
+}
+
+/* The question about erasing is long: on a small phone the name and logo make room for it. */
+#lock-dialog.asking .lock-card {
+  margin-top: 0;
+}
+
+#lock-dialog.asking img {
+  width: 44px;
+  height: 44px;
+}
+
+#lock-dialog.asking h1 {
+  margin: 6px 0 14px;
+  font-size: 19px;
+}
+
+/* Side by side where they fit, one above the other where they don't; either way a full thumb's height. */
+.lock-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.lock-actions .btn {
+  flex: 1 1 auto;
+}
+
+/* A button that reads as a link: for the way out that few people need. */
+.link-btn {
+  align-self: center;
+  min-height: 44px;
+  margin-top: 10px;
+  padding: 0 12px;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+/* A PIN as it is typed: dots, like a password, without being a password field (see lockui.ts).
+   The box is spelled out here because the field's type is switched where the dots aren't supported. */
+.pin-input {
+  width: 100%;
+  min-height: 46px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 20px;
+  letter-spacing: 0.2em;
+  -webkit-text-security: disc;
+}
+
+/* (The left padding makes up for the space after the last dot, so the dots sit in the middle.) */
+#lock-pin {
+  min-height: 54px;
+  padding-left: calc(12px + 0.2em);
+  text-align: center;
+}
+
+.pin-input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+#pin-warning {
+  margin-bottom: 12px;
+}

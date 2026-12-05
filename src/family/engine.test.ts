@@ -49,6 +49,8 @@ interface Phone {
   afterMerge: () => void;
   /** Start the app again: a new engine over the same storage. */
   restart(): void;
+  /** The photos kept on the phone, by ID. */
+  photos: Map<string, Uint8Array>;
 }
 
 function makePhone(name: string, passes: Pass[] = [], fetchFn?: (inner: typeof fetch) => typeof fetch): Phone {
@@ -64,6 +66,7 @@ function makePhone(name: string, passes: Pass[] = [], fetchFn?: (inner: typeof f
     changes: 0,
     full: false,
     afterMerge: () => {},
+    photos: new Map(),
     restart() {
       phone.engine = new FamilyEngine({
         fetch: fetchFn ? fetchFn(client.fetch) : client.fetch,
@@ -81,6 +84,11 @@ function makePhone(name: string, passes: Pass[] = [], fetchFn?: (inner: typeof f
         getUser: () => phone.name,
         newId: () => `${name}-${++ids}`,
         onChange: () => phone.changes++,
+        photos: {
+          list: async () => [...phone.photos.keys()],
+          get: async (id) => phone.photos.get(id) ?? null,
+          put: async (id, bytes) => void phone.photos.set(id, bytes),
+        },
       });
     },
   };
@@ -96,6 +104,8 @@ const fields = (over: Partial<PassFields> = {}): PassFields => ({
   remaining: 20,
   expires: '2027-02-20',
   order: '20261023-12345678',
+  notes: '',
+  photo: null,
   ...over,
 });
 const car = (by = 'Mike Q') => createPass(fields(), tick(), 'car', by);
@@ -830,5 +840,159 @@ describe('what the server gets to see', () => {
         expect(event.data).toMatch(/^[A-Za-z0-9_-]+$/);
       }
     }
+  });
+});
+
+describe('photos', () => {
+  const PHOTO = 'AAAAAAAAAAAAAAAAAAAAAA';
+  const OTHER = 'BBBBBBBBBBBBBBBBBBBBBB';
+  const picture = (seed: number) => Uint8Array.from({ length: 4000 }, (_, i) => (i * 31 + seed) % 256);
+  const zoo = (photo: string | null = PHOTO) =>
+    createPass(fields({ kind: 'other', name: 'Zoo', number: '', total: 0, remaining: 0, order: '', notes: 'Family level', photo }), tick(), 'zoo', 'Mike Q');
+  const blobs = (p: Phone) => server.blobsOf(stored(p).channel);
+  const zooOf = (p: Phone) => p.passes.find((x) => x.name === 'Zoo')!;
+
+  /** Mike and Debbie in a family, Mike with a pass that has a photo. */
+  async function family(): Promise<{ mike: Phone; debbie: Phone }> {
+    const mike = makePhone('Mike Q', [zoo()]);
+    mike.photos.set(PHOTO, picture(1));
+    await mike.engine.create();
+    const debbie = makePhone('Deb B');
+    await debbie.engine.join((await mike.engine.invite()).link);
+    return { mike, debbie };
+  }
+
+  it('a pass’s photo reaches the other phones, and the server holds it only encrypted', async () => {
+    const { mike, debbie } = await family();
+    expect(zooOf(debbie)).toMatchObject({ kind: 'other', total: 0, notes: 'Family level', photo: PHOTO });
+    expect(debbie.photos.get(PHOTO)).toEqual(picture(1));
+    expect(mike.engine.status().error).toBeNull();
+
+    const held = blobs(mike).get(PHOTO)!;
+    expect(held.length).toBe(4000 + 1 + 12 + 16); // version, IV and tag around bytes of the same length
+    // No run of the picture's bytes is in what the server holds.
+    const text = Buffer.from(held).toString('latin1');
+    expect(text.includes(Buffer.from(picture(1).slice(0, 16)).toString('latin1'))).toBe(false);
+    // The upload was the only request that carried the photo, and it was those same bytes.
+    const uploads = server.log.filter((r) => r.bytes);
+    expect(uploads).toHaveLength(1);
+    expect(uploads[0].bytes).toEqual(held);
+  });
+
+  it('a photo is sent once, not with every sync', async () => {
+    const { mike, debbie } = await family();
+    const before = server.log.length;
+    act(mike, onPass(zooOf(mike).number, (x) => ({ ...x, notes: 'Renewed', editedAt: tick().getTime() })));
+    await settle(mike, debbie);
+    expect(zooOf(debbie).notes).toBe('Renewed');
+    const since = server.log.slice(before);
+    expect(since.some((r) => r.url.includes('/blobs'))).toBe(false);
+  });
+
+  it('a photo added to a pass later, on another phone, is shared too', async () => {
+    const { mike, debbie } = await family();
+    debbie.photos.set(OTHER, picture(2));
+    act(debbie, onPass(zooOf(debbie).number, (x) => editPass(x, { ...fields(), kind: 'other', name: 'Zoo', number: '', total: 0, order: '', photo: OTHER }, tick(), 'Deb B')));
+    await settle(debbie, mike);
+    expect(zooOf(mike).photo).toBe(OTHER);
+    expect(mike.photos.get(OTHER)).toEqual(picture(2));
+    // The photo it replaced is gone from the server: no pass uses it.
+    expect([...blobs(mike).keys()]).toEqual([OTHER]);
+  });
+
+  it('deleting the pass deletes its photo from the server', async () => {
+    const { mike, debbie } = await family();
+    drop(debbie, zooOf(debbie).number);
+    await settle(debbie, mike);
+    expect(mike.passes).toEqual([]);
+    expect(blobs(mike).size).toBe(0);
+  });
+
+  it('a photo that isn’t on the server yet is fetched by a later sync', async () => {
+    const mike = makePhone('Mike Q', [zoo()]);
+    await mike.engine.create(); // the picture itself isn't on Mike's phone yet either
+    const debbie = makePhone('Deb B');
+    await debbie.engine.join((await mike.engine.invite()).link);
+    expect(zooOf(debbie).photo).toBe(PHOTO);
+    expect(debbie.photos.size).toBe(0);
+    expect(debbie.engine.status().error).toBeNull();
+
+    mike.photos.set(PHOTO, picture(1));
+    await mike.engine.sync();
+    const changes = debbie.changes;
+    await debbie.engine.sync();
+    expect(debbie.photos.get(PHOTO)).toEqual(picture(1));
+    expect(debbie.changes).toBeGreaterThan(changes); // the app is told, so it can show the picture
+  });
+
+  it('a photo lost from the server is sent again by a phone that still has it', async () => {
+    const { mike, debbie } = await family();
+    blobs(mike).clear();
+    // Nothing notices during ordinary syncs: the phones believe it is there.
+    await settle(mike, debbie);
+    expect(blobs(mike).size).toBe(0);
+    // The next time the app starts it looks at what the server really holds.
+    debbie.restart();
+    await debbie.engine.sync();
+    expect([...blobs(mike).keys()]).toEqual([PHOTO]);
+    const carol = makePhone('Carol');
+    await carol.engine.join((await mike.engine.invite()).link);
+    expect(carol.photos.get(PHOTO)).toEqual(picture(1));
+  });
+
+  it('a photo no pass uses is left alone for a day, then deleted', async () => {
+    const { mike, debbie } = await family();
+    // Left behind by a phone that never got to say which pass it was for.
+    const api = familyApi(server.fetch, '');
+    await api.putBlob(sessionOf(mike), OTHER, picture(9));
+    debbie.restart();
+    await debbie.engine.sync();
+    expect([...blobs(mike).keys()].sort()).toEqual([PHOTO, OTHER].sort());
+    tick(23 * 60);
+    await debbie.engine.sync();
+    expect(blobs(mike).has(OTHER)).toBe(true);
+    tick(2 * 60);
+    await debbie.engine.sync();
+    expect([...blobs(mike).keys()]).toEqual([PHOTO]);
+  });
+
+  it('a full family says so, keeps the photo on the phone, and still syncs the pass', async () => {
+    const mike = makePhone('Mike Q', [zoo()]);
+    mike.photos.set(PHOTO, picture(1));
+    server.storageLimit = 3000;
+    await mike.engine.create();
+    expect(mike.engine.status().error).toMatch(/storage is full/);
+    expect(mike.engine.status().pending).toBe(0);
+    expect(mike.photos.has(PHOTO)).toBe(true);
+    expect(await mike.engine.storage()).toMatchObject({ limit: 3000 });
+    // Room is made: the next sync sends it.
+    server.storageLimit = 25 * 1024 * 1024;
+    await mike.engine.sync();
+    expect(mike.engine.status().error).toBeNull();
+    expect(blobs(mike).has(PHOTO)).toBe(true);
+  });
+
+  it('a photo the server swapped for another one is not accepted', async () => {
+    const { mike } = await family();
+    mike.photos.set(OTHER, picture(2));
+    add(mike, createPass(fields({ kind: 'other', name: 'Pool', number: '', total: 0, order: '', photo: OTHER }), tick(), 'pool', 'Mike Q'));
+    await mike.engine.sync();
+    // The server hands out the zoo's photo under the pool's ID.
+    blobs(mike).set(OTHER, blobs(mike).get(PHOTO)!);
+    const carol = makePhone('Carol');
+    await carol.engine.join((await mike.engine.invite()).link);
+    expect(carol.photos.get(PHOTO)).toEqual(picture(1));
+    expect(carol.photos.has(OTHER)).toBe(false);
+  });
+
+  it('state stored before photos existed is still read', async () => {
+    const mike = makePhone('Mike Q', [car()]);
+    await mike.engine.create();
+    const { photosUp: _up, strays: _strays, ...old } = stored(mike);
+    mike.storage.setItem(FAMILY_STORAGE_KEY, JSON.stringify(old));
+    mike.restart();
+    expect(mike.engine.status().state).toBe('active');
+    await mike.engine.sync();
+    expect(mike.engine.status().error).toBeNull();
   });
 });

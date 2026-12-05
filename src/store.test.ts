@@ -36,6 +36,8 @@ const fields = (over: Partial<PassFields> = {}): PassFields => ({
   remaining: 20,
   expires: '2027-02-20',
   order: '20261023-12345678',
+  notes: '',
+  photo: null,
   ...over,
 });
 const car = (): Pass => createPass(fields(), T0, 'car', 'Mike');
@@ -142,13 +144,42 @@ describe('backup files', () => {
   it('round-trips an export', () => {
     const passes = [car(), walkOn()];
     const text = JSON.stringify(exportFile(passes, T1));
-    expect(parseExport(text)).toEqual(passes);
-    expect(parseExport(text).map((p) => p.addedBy)).toEqual(['Mike', 'Debbie']);
+    expect(parseExport(text)).toEqual({ passes, photos: {} });
+    expect(parseExport(text).passes.map((p) => p.addedBy)).toEqual(['Mike', 'Debbie']);
   });
 
   it('rejects other files', () => {
     expect(() => parseExport('[]')).toThrow(/backup/);
     expect(() => parseExport('nope')).toThrow(/backup/);
     expect(() => parseExport(JSON.stringify({ app: 'other', passes: [] }))).toThrow(/backup/);
+  });
+});
+
+describe('other passes, notes and photos in storage', () => {
+  const PHOTO = 'AAAAAAAAAAAAAAAAAAAAAA';
+  const zoo = (): Pass =>
+    createPass(fields({ kind: 'other', name: 'Zoo', number: '', total: 0, remaining: 0, notes: 'Family level', photo: PHOTO }), T0, 'zoo', 'Mike');
+
+  it('round-trips a pass that isn’t a ferry pass', () => {
+    expect(readPass(JSON.parse(JSON.stringify(zoo())))).toEqual(zoo());
+  });
+
+  it('reads a damaged pass leniently', () => {
+    expect(readPass({ ...zoo(), total: -3, notes: 7, photo: 'nope' })).toMatchObject({ kind: 'other', total: 0 });
+    expect(readPass({ ...zoo(), photo: 'nope' })).not.toHaveProperty('photo');
+    // A kind this version doesn't know is kept as a passenger pass, as before.
+    expect(readPass({ ...car(), kind: 'boat' })?.kind).toBe('passenger');
+    expect(readPass({ ...car(), kind: 'vehicle', total: 0 })?.total).toBe(1);
+  });
+
+  it('a backup carries the photos of its passes, and only those', () => {
+    const file = exportFile([car(), zoo()], T1, { [PHOTO]: 'aGVsbG8=' });
+    expect(file.photos).toEqual({ [PHOTO]: 'aGVsbG8=' });
+    expect(exportFile([car()], T1)).not.toHaveProperty('photos');
+    const text = JSON.stringify({ ...file, photos: { [PHOTO]: 'aGVsbG8=', BBBBBBBBBBBBBBBBBBBBBB: 'aGVsbG8=', [`x${PHOTO}`]: 5 } });
+    expect(parseExport(text)).toEqual({ passes: [car(), zoo()], photos: { [PHOTO]: 'aGVsbG8=' } });
+    // Not base64: left out, and the passes are still restored.
+    const bad = JSON.stringify({ ...file, photos: { [PHOTO]: '<script>' } });
+    expect(parseExport(bad)).toEqual({ passes: [car(), zoo()], photos: {} });
   });
 });

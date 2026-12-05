@@ -11,6 +11,9 @@ const EVENT_VERSION = 1;
 const IV_BYTES = 12;
 const TAG_BYTES = 16;
 
+/** First byte of every encrypted photo. */
+const BLOB_VERSION = 1;
+
 /** Thrown for a malformed family key, and for an event that can't be decrypted or read. */
 export class CryptoError extends Error {}
 
@@ -18,7 +21,7 @@ export class CryptoError extends Error {}
 export interface FamilyKeys {
   /** Names the family to the server. */
   channel: string;
-  /** Encrypts and decrypts events. Can't be read back out of the browser's key store. */
+  /** Encrypts and decrypts events and photos. Can't be read back out of the browser's key store. */
   key: CryptoKey;
 }
 
@@ -34,6 +37,11 @@ export function newCode(): string {
 
 /** A new event ID, which lets the server recognize a retried upload. */
 export function newEventId(): string {
+  return toBase64Url(randomBytes(16));
+}
+
+/** A new photo ID, which is also what the server files the encrypted photo under. */
+export function newPhotoId(): string {
   return toBase64Url(randomBytes(16));
 }
 
@@ -82,5 +90,30 @@ export async function decryptOp(keys: FamilyKeys, data: string): Promise<unknown
     return JSON.parse(fromUtf8(new Uint8Array(plain)));
   } catch (err) {
     throw err instanceof CryptoError ? err : new CryptoError('Unreadable event');
+  }
+}
+
+// A photo is bound to its family and to its own ID, so the server can't hand out one photo in
+// place of another without the phone noticing.
+const blobGcm = (keys: FamilyKeys, id: string, iv: Bytes) => ({ name: 'AES-GCM', iv, additionalData: utf8(`${keys.channel}/${id}`) });
+
+/** Encrypt a photo's bytes for the server, which files them under `id`. */
+export async function encryptBlob(keys: FamilyKeys, id: string, bytes: Uint8Array): Promise<Bytes> {
+  const iv = randomBytes(IV_BYTES);
+  const sealed = await crypto.subtle.encrypt(blobGcm(keys, id, iv), keys.key, new Uint8Array(bytes));
+  return concat(Uint8Array.of(BLOB_VERSION), iv, new Uint8Array(sealed));
+}
+
+/**
+ * Decrypt what the server holds under `id`. Throws CryptoError if it is damaged, of another
+ * version, tampered with, another photo's, or was encrypted for another family.
+ */
+export async function decryptBlob(keys: FamilyKeys, id: string, sealed: Uint8Array): Promise<Bytes> {
+  try {
+    if (sealed.length < 1 + IV_BYTES + TAG_BYTES || sealed[0] !== BLOB_VERSION) throw new CryptoError('Not a version 1 photo');
+    const iv = new Uint8Array(sealed.slice(1, 1 + IV_BYTES));
+    return new Uint8Array(await crypto.subtle.decrypt(blobGcm(keys, id, iv), keys.key, new Uint8Array(sealed.slice(1 + IV_BYTES))));
+  } catch (err) {
+    throw err instanceof CryptoError ? err : new CryptoError('Unreadable photo');
   }
 }

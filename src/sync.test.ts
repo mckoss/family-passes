@@ -14,6 +14,8 @@ const fields = (over: Partial<PassFields> = {}): PassFields => ({
   remaining: 20,
   expires: '2027-02-20',
   order: '20261023-12345678',
+  notes: '',
+  photo: null,
   ...over,
 });
 
@@ -85,7 +87,7 @@ describe('sync codes', () => {
     expect(() => decodeSync(payload.slice(0, 40), NOW, newId)).toThrow(SyncError);
     expect(() => decodeSync(payload.replace('_v_', '_q_'), NOW, newId)).toThrow(SyncError);
     expect(() => decodeSync(payload.replace(/~Mike/, '~%E0%A4%A'), NOW, newId)).toThrow(SyncError);
-    expect(() => decodeSync(payload.replace(/^1\./, '2.'), NOW, newId)).toThrow(/newer version/);
+    expect(() => decodeSync(payload.replace(/^1\./, '3.'), NOW, newId)).toThrow(/newer version/);
   });
 });
 
@@ -142,5 +144,41 @@ describe('long histories', () => {
   it('puts everything in one code when it fits', () => {
     expect(syncChunks([car(), walkOn()], 'Mike')).toHaveLength(1);
     expect(syncChunks([], 'Mike')).toEqual([]);
+  });
+});
+
+describe('codes for other passes', () => {
+  const PHOTO = 'A-_AAAAAAAAAAAAAAAAAAA';
+  const zoo = (): Pass =>
+    createPass(fields({ kind: 'other', name: 'Zoo', number: '', total: 0, remaining: 0, expires: null, order: '', notes: 'Family level\nGuests: 2', photo: PHOTO }), T0, 'zoo', 'Mike');
+
+  it('ferry passes alone are still written the way older versions read', () => {
+    expect(encodeSync([car(), walkOn()], 'Mike')).toMatch(/^1\.1\.1~/);
+  });
+
+  it('a pass that isn’t a ferry pass makes it a version 2 code, which round-trips', () => {
+    const payload = encodeSync([car(), zoo()], 'Mike');
+    expect(payload).toMatch(/^2\.1\.1~/);
+    expect(payload).toMatch(/^[A-Za-z0-9%~_.-]+$/);
+    const back = decodeSync(payload, NOW, newId);
+    expect(back.passes.map(content)).toEqual([car(), zoo()].map(content));
+    expect(back.passes[1]).toMatchObject({ kind: 'other', total: 0, notes: 'Family level\nGuests: 2', photo: PHOTO });
+  });
+
+  it('notes or a photo on a ferry pass also make it version 2', () => {
+    const noted = { ...car(), notes: 'Kept in the glove box' };
+    const payload = encodeSync([noted], 'Mike');
+    expect(payload).toMatch(/^2\./);
+    expect(decodeSync(payload, NOW, newId).passes[0].notes).toBe('Kept in the glove box');
+  });
+
+  it('refuses what a version doesn’t allow', () => {
+    const v2 = encodeSync([zoo()], 'Mike');
+    // An "other" pass can't be in a version 1 code, and a version 2 pass has all ten fields.
+    expect(() => decodeSync(v2.replace(/^2\./, '1.'), NOW, newId)).toThrow(SyncError);
+    expect(() => decodeSync(v2.replace(/_[^_]*$/, ''), NOW, newId)).toThrow(SyncError);
+    expect(() => decodeSync(v2.replace(/_[^_]*$/, '_notanid'), NOW, newId)).toThrow(SyncError);
+    // A ferry pass with no rides is still refused.
+    expect(() => decodeSync(encodeSync([car()], 'Mike').replace(/_v_([^_]*)_20_/, '_v_$1_0_'), NOW, newId)).toThrow(SyncError);
   });
 });

@@ -1,13 +1,16 @@
 import { registerSW } from 'virtual:pwa-register';
 import './style.css';
 import { $, copyText, dialogOpen, h, openModal, toast } from './dom';
+import { newPhotoId } from './family/crypto';
 import { FAMILY_STORAGE_KEY, FamilyEngine, parseFamilyLink } from './family/engine';
 import { initFamilyUi, type FamilyUi } from './familyui';
 import { formatDate, formatWhen } from './format';
+import { initLockUi } from './lockui';
 import { readText } from './ocr';
 import { parsePassText, type ParsedPass } from './parsepass';
 import {
   canUndo,
+  countText,
   createPass,
   DEFAULT_RIDES,
   defaultName,
@@ -15,7 +18,9 @@ import {
   expiry,
   expiryText,
   formatNumber,
+  hasCode,
   history as rideHistory,
+  isCounted,
   KIND_LABEL,
   localDay,
   mergePass,
@@ -33,6 +38,7 @@ import {
   type PassKind,
   type Step,
 } from './passes';
+import { PhotoError, photosForBackup, photoStore, photoUrl, prunePhotos, restorePhotos, shrinkPhoto } from './photos';
 import { isPkpass, MAX_PKPASS_BYTES, PkpassError, readPkpass, type PkpassResult } from './pkpass';
 import { qrSvg } from './qr';
 import { cameraErrorMessage, CameraScanner, decodeImage } from './scan';
@@ -56,6 +62,8 @@ const ICONS: Record<PassKind, string> = {
     '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 16v-3.2a2 2 0 0 1 .3-1L6.6 7.6A2 2 0 0 1 8.3 6.6h7.4a2 2 0 0 1 1.7 1l2.3 4.2a2 2 0 0 1 .3 1V16"/><path d="M3 16h18v2.2H3z"/><path d="M5 12.2h14"/><circle cx="7.4" cy="18.6" r="1.6"/><circle cx="16.6" cy="18.6" r="1.6"/></svg>',
   passenger:
     '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="7" r="3.4"/><path d="M5 20.5a7 7 0 0 1 14 0"/></svg>',
+  other:
+    '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5.5" width="18" height="13" rx="2.4"/><path d="M3 10h18"/><path d="M7 14.5h4.5"/></svg>',
 };
 
 function icon(kind: PassKind): HTMLElement {
@@ -87,7 +95,16 @@ function store(next: Pass[]): boolean {
   if (!savePasses(sorted)) return false;
   passes = sorted;
   render();
+  schedulePrune();
   return true;
+}
+
+let pruneTimer = 0;
+
+/** Soon after the passes change, throw away the photos none of them uses any more. */
+function schedulePrune(): void {
+  clearTimeout(pruneTimer);
+  pruneTimer = window.setTimeout(() => void prunePhotos(passes), 2000);
 }
 
 /** Keep a change made on this phone, and tell the family. Every such change comes through here. */
@@ -108,15 +125,18 @@ let engineCount = 0;
 
 /**
  * The family engine, reading its state from storage. A new one is started when another tab changes
- * that state, and the one before goes quiet: whatever it was in the middle of saves nothing and
- * draws nothing, so the two can't write over each other. Anything it didn't finish is found again
- * by the next sync.
+ * that state, and the one before goes quiet: whatever it was in the middle of saves nothing, draws
+ * nothing and sends nothing more, so the two can't write over each other. Anything it didn't finish
+ * is found again by the next sync.
  */
 function startEngine(): FamilyEngine {
   const mine = ++engineCount;
   const live = () => mine === engineCount;
   return new FamilyEngine({
-    fetch: window.fetch.bind(window),
+    // An engine that has been replaced sends nothing more. Its passes may have changed under it:
+    // after the phone was erased in another tab the list is empty, and sent on to the family that
+    // would read as every pass deleted.
+    fetch: (input, init) => (live() ? window.fetch(input, init) : Promise.reject(new TypeError('This engine has been replaced'))),
     storage: {
       getItem: (key) => localStorage.getItem(key),
       setItem: (key, value) => {
@@ -137,7 +157,15 @@ function startEngine(): FamilyEngine {
     getUser: () => settings.user,
     newId,
     onChange: () => {
-      if (live()) family?.changed();
+      if (!live()) return;
+      family?.changed();
+      refreshPhoto(); // one the pass on screen was waiting for may have arrived
+    },
+    // A replaced engine keeps no photo it was still fetching: the phone may have been erased.
+    photos: {
+      list: () => photoStore.list(),
+      get: (id) => photoStore.get(id),
+      put: (id, bytes) => (live() ? photoStore.put(id, bytes) : Promise.reject(new Error('This engine has been replaced'))),
     },
   });
 }
@@ -150,6 +178,7 @@ function adoptStorage(familyToo: boolean): void {
   passes = sortPasses(loadPasses());
   settings = loadSettings();
   if (familyToo) engine = startEngine();
+  pinLock.adoptStorage(); // the PIN may have been set, changed or turned off there
   render();
   family?.changed();
 }
@@ -180,6 +209,13 @@ function go(hash: string): void {
 let shownId: string | null = null;
 
 function render(): void {
+  if (pinLock.locked()) {
+    // Behind the PIN lock nothing is drawn (unlocking draws it all again), the pass's name is not
+    // in the title, and the screen is not kept on.
+    document.title = 'Family Passes';
+    void syncWakeLock();
+    return;
+  }
   const p = currentPass();
   if (p?.id !== shownId) riders = 1;
   shownId = p?.id ?? null;
@@ -198,7 +234,7 @@ function render(): void {
 function statusChip(p: Pass, today: string): HTMLElement | null {
   const e = expiry(p, today);
   if (e.state === 'expired') return h('span', { class: 'chip bad', text: 'Expired' });
-  if (remainingOf(p) === 0) return h('span', { class: 'chip bad', text: 'No rides left' });
+  if (isCounted(p) && remainingOf(p) === 0) return h('span', { class: 'chip bad', text: p.kind === 'other' ? 'No uses left' : 'No rides left' });
   if (e.state === 'soon') return h('span', { class: 'chip warn', text: expiryText(e.days!) });
   return null;
 }
@@ -232,12 +268,10 @@ function renderHome(): void {
             h('span', { class: 'pass-card-meta', text: `${KIND_LABEL[p.kind]} · ${expiryLine(p, today)}` }),
             ...(chip ? [chip] : []),
           ),
-          h(
-            'span',
-            { class: 'pass-card-count' },
-            h('strong', { text: String(left) }),
-            h('span', { text: left === 1 ? 'ride left' : 'rides left' }),
-          ),
+          // A pass that isn't counted has no number to show here.
+          ...(isCounted(p)
+            ? [h('span', { class: 'pass-card-count' }, h('strong', { text: String(left) }), h('span', { text: `${countText(p.kind, left).replace(/^\d+ /, '')} left` }))]
+            : []),
         ),
       );
     }),
@@ -248,10 +282,10 @@ function renderHome(): void {
 
 // ---------- pass view ----------
 
-function stepItem({ event: e, before }: Step): HTMLElement {
+function stepItem({ event: e, before }: Step, kind: PassKind): HTMLElement {
   let text: string;
-  if (e.type === 'use') text = `used ${rides(e.n)}`;
-  else if (!e.by) text = `Earlier history not transferred: ${rides(e.n)} left`;
+  if (e.type === 'use') text = kind === 'other' ? `recorded ${countText(kind, e.n)}` : `used ${rides(e.n)}`;
+  else if (!e.by) text = `Earlier history not transferred: ${countText(kind, e.n)} left`;
   else text = e.undone || before === e.n ? `set the count to ${e.n}` : `set the count to ${e.n} (was ${before})`;
   if (e.undone) text += ' · undone';
   const who = e.by || (e.type === 'use' ? 'Someone' : '');
@@ -276,13 +310,18 @@ function renderPass(p: Pass): void {
         { href: passHref(x), 'aria-current': x.id === p.id ? 'page' : undefined },
         icon(x.kind),
         h('span', { class: 'switch-name', text: x.name }),
-        h('span', { class: 'switch-count', text: String(remainingOf(x)) }),
+        ...(isCounted(x) ? [h('span', { class: 'switch-count', text: String(remainingOf(x)) })] : []),
       ),
     ),
   );
 
+  const counted = isCounted(p);
+  const ferry = p.kind !== 'other';
+  const coded = hasCode(p);
+  $('qr-card').hidden = !coded;
+  renderPhoto(p);
   const qr = $('qr');
-  if (qr.dataset.number !== p.number) {
+  if (coded && qr.dataset.number !== p.number) {
     try {
       qr.innerHTML = qrSvg(p.number); // generated from module coordinates only
     } catch {
@@ -293,8 +332,11 @@ function renderPass(p: Pass): void {
   qr.setAttribute('aria-label', `QR code for pass ${p.number}`);
   $('number').textContent = formatNumber(p.number);
   $('pass-name').textContent = p.name;
-  $('remaining').textContent = rides(left);
+  $('remaining-line').hidden = !counted;
+  $('remaining').textContent = countText(p.kind, left);
   $('remaining-of').textContent = `left of ${p.total}`;
+  $('notes').hidden = !p.notes;
+  $('notes').textContent = p.notes ?? '';
 
   const e = expiry(p, today);
   const exp = $('expiry');
@@ -305,18 +347,18 @@ function renderPass(p: Pass): void {
   $('bought').textContent = boughtOn ? `Bought ${formatDate(boughtOn)}` : '';
 
   const notice = $('notice');
-  const message =
-    e.state === 'expired'
-      ? 'This pass has expired. The terminal will probably reject it.'
-      : left === 0
-        ? 'No rides left on this pass. Reload it or buy a new one at WSF.'
-        : e.state === 'soon'
-          ? `${expiryText(e.days!)}. Unused rides are lost after that.`
-          : '';
+  const empty = counted && left === 0;
+  let message = '';
+  if (e.state === 'expired') message = ferry ? 'This pass has expired. The terminal will probably reject it.' : 'This pass has expired.';
+  else if (empty) message = ferry ? 'No rides left on this pass. Reload it or buy a new one at WSF.' : 'No uses left on this pass.';
+  else if (e.state === 'soon') message = `${expiryText(e.days!)}.${counted ? ` Unused ${ferry ? 'rides' : 'uses'} are lost after that.` : ''}`;
   notice.hidden = !message;
   notice.textContent = message;
-  notice.className = `notice ${e.state === 'expired' || left === 0 ? 'bad' : 'warn'}`;
+  notice.className = `notice ${e.state === 'expired' || empty ? 'bad' : 'warn'}`;
 
+  $('use-row').hidden = !counted;
+  $('check').hidden = $('check-hint').hidden = !ferry;
+  $('fix-count').hidden = !counted;
   riders = Math.max(1, Math.min(riders, Math.max(1, left)));
   $('stepper').hidden = p.kind !== 'passenger';
   $('count').textContent = String(riders);
@@ -324,12 +366,20 @@ function renderPass(p: Pass): void {
   $<HTMLButtonElement>('count-up').disabled = riders >= left;
   const use = $<HTMLButtonElement>('use');
   const n = p.kind === 'passenger' ? riders : 1;
-  use.textContent = `Use ${rides(n)}`;
+  use.textContent = ferry ? `Use ${rides(n)}` : 'Record a use';
   use.disabled = left === 0;
 
   const log = $('log');
-  log.replaceChildren(...rideHistory(p).reverse().map(stepItem));
-  $('log-empty').hidden = p.events.length > 0;
+  log.replaceChildren(
+    ...rideHistory(p)
+      .reverse()
+      .map((step) => stepItem(step, p.kind)),
+  );
+  // Nothing is promised about a history for a pass that isn't counted.
+  $('log-empty').hidden = p.events.length > 0 || !counted;
+  $('log-empty').textContent = ferry
+    ? 'No rides yet. They are listed here with who used them and when.'
+    : 'No uses yet. They are listed here with who recorded them and when.';
   log.hidden = p.events.length === 0;
   // Under the rides, how the pass came to be here. (Passes from before this was recorded have no date.)
   const added = $('log-added');
@@ -340,12 +390,61 @@ function renderPass(p: Pass): void {
   );
   $('log-card').hidden = log.hidden && added.hidden;
   $<HTMLButtonElement>('undo').disabled = !canUndo(p);
+  // A pass that isn't counted has nothing to take back.
+  $('undo').hidden = !counted && p.events.length === 0;
+}
+
+// ---------- the pass's photo ----------
+
+/** The ID of the photo the pass view is showing, if it is showing one. */
+let photoShown: string | null = null;
+
+/** Show the pass's photo, if it has one and the picture is on this phone. */
+function renderPhoto(p: Pass): void {
+  const card = $('photo-open');
+  const missing = $('photo-missing');
+  const id = p.photo ?? null;
+  if (id === photoShown) return;
+  // Hidden until the right picture is ready, so that the last pass's photo never shows on this one.
+  card.hidden = missing.hidden = true;
+  photoShown = null;
+  if (!id) return;
+  void photoUrl(id).then((url) => {
+    if (currentPass()?.photo !== id) return; // the view moved on meanwhile
+    card.hidden = !url;
+    missing.hidden = !!url;
+    if (url) {
+      $<HTMLImageElement>('photo-img').src = url;
+      photoShown = id;
+    } else {
+      missing.textContent =
+        engine.status().state === 'active'
+          ? 'This pass has a photo that hasn’t reached this phone yet. It comes with the next sync.'
+          : 'This pass has a photo, but the picture isn’t on this phone.';
+    }
+  });
+}
+
+/** Try again for a photo that wasn't here when the pass was drawn. */
+function refreshPhoto(): void {
+  const p = currentPass();
+  if (p?.photo && photoShown !== p.photo) renderPhoto(p);
+}
+
+function bindPhotoView(): void {
+  const dialog = $<HTMLDialogElement>('photo-dialog');
+  $('photo-open').addEventListener('click', () => {
+    $<HTMLImageElement>('photo-full').src = $<HTMLImageElement>('photo-img').src;
+    openModal(dialog);
+  });
+  // A tap anywhere on the picture puts it away again.
+  $('photo-full').addEventListener('click', () => dialog.close());
 }
 
 function undo(): void {
   const p = currentPass();
   const reverted = p && undoLast(p);
-  if (reverted && replacePass(reverted)) toast(`Undone. ${rides(remainingOf(reverted))} left.`);
+  if (reverted && replacePass(reverted)) toast(`Undone. ${countText(reverted.kind, remainingOf(reverted))} left.`);
 }
 
 function bindPassView(): void {
@@ -365,7 +464,8 @@ function bindPassView(): void {
       if (used === p) return;
       const count = remainingOf(p) - remainingOf(used);
       riders = 1;
-      if (replacePass(used)) toast(`Used ${rides(count)}. ${remainingOf(used)} left.`, { action: 'Undo', onAction: undo });
+      const said = p.kind === 'other' ? `Recorded. ${countText(p.kind, remainingOf(used))} left.` : `Used ${rides(count)}. ${remainingOf(used)} left.`;
+      if (replacePass(used)) toast(said, { action: 'Undo', onAction: undo });
     }),
   );
   $('undo').addEventListener('click', undo);
@@ -390,6 +490,9 @@ function bindPassView(): void {
     const p = currentPass();
     if (!p) return;
     input.value = String(remainingOf(p));
+    const ferry = p.kind !== 'other';
+    $('count-dialog-text').textContent = ferry ? 'Set the rides left to match what WSF shows.' : 'Set the uses left to what the pass really has.';
+    $('count-label').textContent = ferry ? 'Rides left' : 'Uses left';
     openModal(dialog);
     input.select();
   });
@@ -401,7 +504,7 @@ function bindPassView(): void {
     if (value !== 'save' || !p || input.value === '') return;
     withUser(() => {
       const next = setRemaining(p, Number(input.value), new Date(), settings.user);
-      if (next !== p && replacePass(next)) toast(`Count set to ${rides(remainingOf(next))} left.`, { action: 'Undo', onAction: undo });
+      if (next !== p && replacePass(next)) toast(`Count set to ${countText(next.kind, remainingOf(next))} left.`, { action: 'Undo', onAction: undo });
     });
   });
 
@@ -418,7 +521,7 @@ type Sentinel = { release(): Promise<void>; released: boolean };
 let wakeLock: Sentinel | null = null;
 
 async function syncWakeLock(): Promise<void> {
-  const want = !!currentPass() && document.visibilityState === 'visible';
+  const want = !!currentPass() && document.visibilityState === 'visible' && !pinLock.locked();
   const api = (navigator as Navigator & { wakeLock?: { request(type: 'screen'): Promise<Sentinel> } }).wakeLock;
   if (!api) return;
   try {
@@ -442,6 +545,17 @@ const fTotal = $<HTMLInputElement>('f-total');
 const fRemaining = $<HTMLInputElement>('f-remaining');
 const fExpires = $<HTMLInputElement>('f-expires');
 const fOrder = $<HTMLInputElement>('f-order');
+const fNotes = $<HTMLTextAreaElement>('f-notes');
+
+/**
+ * The photo in the form: the one the pass has (`id`), or one just chosen and not stored yet
+ * (`fresh`), or neither. `url` shows whichever it is.
+ */
+let formPhoto: { id: string | null; fresh: Uint8Array | null; url: string | null } = { id: null, fresh: null, url: null };
+/** Counts photos chosen in the form: a slow one that is overtaken is dropped. */
+let photoRun = 0;
+/** True while a save is waiting for the photo to be stored, so a second tap doesn't save twice. */
+let saving = false;
 
 /** The pass being edited, or null when adding. */
 let editing: Pass | null = null;
@@ -452,7 +566,8 @@ let formSnapshot = '';
 let importRun = 0;
 
 function getKind(): PassKind {
-  return document.querySelector<HTMLInputElement>('input[name="kind"]:checked')?.value === 'vehicle' ? 'vehicle' : 'passenger';
+  const value = document.querySelector<HTMLInputElement>('input[name="kind"]:checked')?.value;
+  return value === 'vehicle' || value === 'other' ? value : 'passenger';
 }
 
 function setKind(kind: PassKind): void {
@@ -460,13 +575,94 @@ function setKind(kind: PassKind): void {
 }
 
 function formState(): string {
-  return JSON.stringify([fNumber.value, getKind(), fName.value, fTotal.value, fRemaining.value, fExpires.value, fOrder.value]);
+  const photo = formPhoto.fresh ? `new ${photoRun}` : formPhoto.id;
+  return JSON.stringify([fNumber.value, getKind(), fName.value, fTotal.value, fRemaining.value, fExpires.value, fOrder.value, fNotes.value, photo]);
+}
+
+/** The form asks different things of a ferry pass and of any other pass. */
+function showKind(): void {
+  const other = getKind() === 'other';
+  $('kind-hint').hidden = !other;
+  $('f-number-label').textContent = other ? 'Number or code (optional)' : 'Pass number';
+  $('f-number-hint').hidden = !other;
+  fNumber.required = !other;
+  // A ferry pass number is all digits; anything can be in another pass's code.
+  fNumber.inputMode = other ? 'text' : 'numeric';
+  fName.placeholder = other ? 'e.g. Zoo membership' : 'e.g. Car, Mukilteo–Clinton';
+  $('f-total-label').textContent = other ? 'Uses on the pass (optional)' : 'Rides on the pass';
+  $('f-remaining-label').textContent = other ? 'Uses left' : 'Rides left';
+  $('f-total-hint').hidden = !other;
+  fTotal.required = !other;
+  fTotal.min = other ? '0' : '1';
+  // "Uses left" means nothing for a pass that isn't counted.
+  const counted = !other || Number(fTotal.value) > 0;
+  $('f-remaining-field').hidden = !counted;
+  fRemaining.required = counted;
+  // A count just given to a pass that had none starts full.
+  if (counted && fRemaining.value === '') fRemaining.value = fTotal.value;
+  $('f-order-field').hidden = other;
+  validateNumber();
 }
 
 function applyKindDefaults(): void {
-  if (editing) return;
-  if (!totalTouched) fTotal.value = String(DEFAULT_RIDES[getKind()]);
-  if (!remainingTouched) fRemaining.value = fTotal.value;
+  if (!editing) {
+    const rides = DEFAULT_RIDES[getKind()];
+    if (!totalTouched) fTotal.value = rides ? String(rides) : '';
+    if (!remainingTouched) fRemaining.value = fTotal.value;
+  }
+  showKind();
+}
+
+function setPhotoStatus(text: string, state: 'busy' | 'ok' | 'warn' | '' = ''): void {
+  const el = $('f-photo-status');
+  el.hidden = !text;
+  el.textContent = text;
+  el.className = `import-status ${state}`;
+}
+
+/** Put a photo in the form, or take it out with nulls. A picture just chosen gets a preview of its own. */
+function setFormPhoto(id: string | null, fresh: Uint8Array | null): void {
+  if (formPhoto.fresh && formPhoto.url) URL.revokeObjectURL(formPhoto.url);
+  const url = fresh ? URL.createObjectURL(new Blob([new Uint8Array(fresh)], { type: 'image/jpeg' })) : null;
+  formPhoto = { id, fresh, url };
+  const preview = $<HTMLImageElement>('f-photo-preview');
+  const run = photoRun;
+  const show = (src: string | null) => {
+    if (run !== photoRun) return;
+    preview.hidden = !src;
+    if (src) preview.src = src;
+    else preview.removeAttribute('src');
+  };
+  show(url);
+  // The pass's own photo is read from this phone's store, which takes a moment.
+  if (id && !fresh) void photoUrl(id).then(show);
+  const has = !!(id || fresh);
+  $('f-photo-add').textContent = has ? 'Change photo' : 'Add a photo';
+  $('f-photo-remove').hidden = !has;
+}
+
+/** A picture was chosen for the pass: make it small enough, and read its code if the form has no number yet. */
+async function choosePhoto(file: Blob): Promise<void> {
+  const run = ++photoRun;
+  setPhotoStatus('Preparing the photo…', 'busy');
+  let bytes: Uint8Array;
+  try {
+    bytes = await shrinkPhoto(file);
+  } catch (err) {
+    if (run !== photoRun || !passDialog.open) return;
+    setPhotoStatus(err instanceof PhotoError ? err.message : 'That picture couldn’t be read.', 'warn');
+    return;
+  }
+  if (run !== photoRun || !passDialog.open) return;
+  setFormPhoto(null, bytes);
+  setPhotoStatus('');
+  if (normalizeNumber(fNumber.value)) return;
+  // A photo of a card often shows its QR code: save the typing.
+  const code = await decodeImage(file).catch(() => null);
+  if (run !== photoRun || !passDialog.open || !code || normalizeNumber(fNumber.value)) return;
+  if (parseFamilyLink(code) || extractPayload(code)) return; // a Family Passes code, not a pass's
+  fNumber.value = code;
+  if (validateNumber()) setPhotoStatus('Found a QR code in the photo and filled in the number. Check it.', 'ok');
 }
 
 function setImportStatus(text: string, state: 'busy' | 'ok' | 'warn' | '' = ''): void {
@@ -490,18 +686,24 @@ function openPassDialog(p: Pass | null): void {
   $('import').hidden = !!p;
   $('pass-delete').hidden = !p;
   setImportStatus('');
+  setPhotoStatus('');
   showDiscardPrompt(false);
   fNumber.setCustomValidity('');
+  photoRun++;
+  saving = false;
+  setFormPhoto(p?.photo ?? null, null);
   if (p) {
-    fNumber.value = p.number;
+    fNumber.value = hasCode(p) ? p.number : '';
     setKind(p.kind);
     fName.value = p.name;
-    fTotal.value = String(p.total);
-    fRemaining.value = String(remainingOf(p));
+    fTotal.value = isCounted(p) ? String(p.total) : '';
+    fRemaining.value = isCounted(p) ? String(remainingOf(p)) : '';
     fExpires.value = p.expires ?? '';
     fOrder.value = p.order;
+    fNotes.value = p.notes ?? '';
+    showKind();
   } else {
-    fNumber.value = fName.value = fExpires.value = fOrder.value = '';
+    fNumber.value = fName.value = fExpires.value = fOrder.value = fNotes.value = '';
     // The usual set is one vehicle pass and one passenger pass, so offer whichever is missing.
     setKind(passes.some((x) => x.kind === 'vehicle') && !passes.some((x) => x.kind === 'passenger') ? 'passenger' : 'vehicle');
     applyKindDefaults();
@@ -512,9 +714,11 @@ function openPassDialog(p: Pass | null): void {
 
 function validateNumber(): boolean {
   const number = normalizeNumber(fNumber.value);
-  const clash = passes.find((x) => x.number === number && x.id !== editing?.id);
+  const clash = number ? passes.find((x) => x.number === number && x.id !== editing?.id) : undefined;
+  // Only a pass that isn't a ferry pass can do without a number.
+  const missing = !number && getKind() !== 'other';
   fNumber.setCustomValidity(
-    !number ? 'Enter the pass number, or read it from an image.' : clash ? `This pass is already saved as “${clash.name}”.` : '',
+    missing ? 'Enter the pass number, or read it from an image.' : clash ? `This pass is already saved as “${clash.name}”.` : '',
   );
   return !fNumber.validationMessage;
 }
@@ -642,11 +846,25 @@ function bindPassDialog(): void {
     totalTouched = true;
     applyKindDefaults();
   });
+
+  const photoFile = $<HTMLInputElement>('f-photo-file');
+  $('f-photo-add').addEventListener('click', () => photoFile.click());
+  photoFile.addEventListener('change', () => {
+    const f = photoFile.files?.[0];
+    photoFile.value = '';
+    if (f) void choosePhoto(f);
+  });
+  $('f-photo-remove').addEventListener('click', () => {
+    photoRun++;
+    setFormPhoto(null, null);
+    setPhotoStatus('');
+  });
   fRemaining.addEventListener('input', () => (remainingTouched = true));
   fNumber.addEventListener('input', validateNumber);
 
-  $('pass-form').addEventListener('submit', (e) => {
+  $('pass-form').addEventListener('submit', async (e) => {
     e.preventDefault(); // the dialog is closed below, only once the pass is stored
+    if (saving) return;
     if (!validateNumber()) {
       fNumber.reportValidity();
       return;
@@ -654,6 +872,22 @@ function bindPassDialog(): void {
     if (!settings.user) {
       askName(() => $<HTMLFormElement>('pass-form').requestSubmit());
       return;
+    }
+    // A photo just chosen is stored first, under a new ID, so that the pass never names a picture
+    // that isn't there. If the pass then isn't saved, the picture is tidied away as a leftover.
+    let photo = formPhoto.id;
+    if (formPhoto.fresh) {
+      saving = true;
+      photo = newPhotoId();
+      try {
+        await photoStore.put(photo, formPhoto.fresh);
+      } catch {
+        setPhotoStatus('Couldn’t keep the photo: this browser’s storage is full or blocked. Remove the photo to save the pass without it.', 'warn');
+        return;
+      } finally {
+        saving = false;
+      }
+      if (!passDialog.open) return;
     }
     const kind = getKind();
     const fields: PassFields = {
@@ -664,6 +898,8 @@ function bindPassDialog(): void {
       remaining: Number(fRemaining.value),
       expires: fExpires.value || null,
       order: fOrder.value,
+      notes: fNotes.value,
+      photo,
     };
     const now = new Date();
     if (editing) {
@@ -683,7 +919,7 @@ function bindPassDialog(): void {
       if (!commit([...passes, p])) return;
       passDialog.close();
       go(passHref(p));
-      toast('Pass saved. It’s ready to show at the terminal.');
+      toast(kind === 'other' ? 'Pass saved.' : 'Pass saved. It’s ready to show at the terminal.');
     }
   });
 
@@ -700,13 +936,20 @@ function bindPassDialog(): void {
   $('pass-discard').addEventListener('click', () => passDialog.close());
   passDialog.addEventListener('close', () => {
     importRun++;
+    photoRun++;
     editing = null;
+    setFormPhoto(null, null); // lets go of the preview of a picture that wasn't saved
   });
 
   const del = $<HTMLDialogElement>('delete-dialog');
   $('pass-delete').addEventListener('click', () => {
     if (!editing) return;
     $('delete-name').textContent = editing.name;
+    const photo = editing.photo ? ', with its photo' : '';
+    $('delete-what').textContent =
+      editing.kind === 'other'
+        ? `and its history will be removed from this device${photo}.`
+        : `and its ride history will be removed from this device${photo}. If it still has rides on it, save the pass number somewhere first.`;
     $('delete-family').hidden = engine.status().state !== 'active';
     openModal(del);
   });
@@ -769,9 +1012,9 @@ function bindSettings(): void {
     render();
   });
 
-  $('export').addEventListener('click', () => {
+  $('export').addEventListener('click', async () => {
     const now = new Date();
-    const json = JSON.stringify(exportFile(passes, now), null, 2);
+    const json = JSON.stringify(exportFile(passes, now, await photosForBackup(passes)), null, 2);
     download(new Blob([json], { type: 'application/json' }), `ferry-passes-${localDay(now)}.json`);
   });
 
@@ -783,7 +1026,10 @@ function bindSettings(): void {
     if (!f) return;
     let message: string;
     try {
-      const r = mergePasses(passes, parseExport(await f.text()));
+      const backup = parseExport(await f.text());
+      // The photos first, so that a pass restored a moment later finds its picture.
+      const lost = await restorePhotos(backup.photos);
+      const r = mergePasses(passes, backup.passes);
       if (r.added.length + r.updated.length === 0) {
         message = r.unchanged ? 'Nothing new in that backup.' : 'That backup has no passes in it.';
       } else {
@@ -791,6 +1037,8 @@ function bindSettings(): void {
         const parts = [r.added.length && `${r.added.length} added`, r.updated.length && `${r.updated.length} updated`].filter(Boolean);
         message = `Backup restored: ${parts.join(', ')}.`;
       }
+      if (lost) message += ` ${lost === 1 ? 'A photo' : `${lost} photos`} couldn’t be kept on this phone.`;
+      refreshPhoto();
     } catch (err) {
       message = err instanceof Error ? err.message : 'Couldn’t read that file.';
     }
@@ -902,7 +1150,8 @@ function receive(payload: string): void {
           : left !== remainingOf(mine)
             ? `this phone has ${remainingOf(mine)}`
             : 'history updated';
-      return h('li', {}, h('strong', { text: merged.pass.name }), h('span', { text: `${rides(left)} left · ${note}` }));
+      const count = isCounted(merged.pass) ? `${countText(merged.pass.kind, left)} left · ` : '';
+      return h('li', {}, h('strong', { text: merged.pass.name }), h('span', { text: `${count}${note}` }));
     }),
   );
   openModal($<HTMLDialogElement>('receive-dialog'));
@@ -967,7 +1216,9 @@ function bindSync(): void {
     chunks = active.length ? syncChunks(active, settings.user) : [];
     page = 0;
     const many = chunks.length > 1 ? ` It takes ${chunks.length} codes: scan them one after the other.` : '';
-    $('sync-what').textContent = `Show this code to the other phone to give it ${nameList(active.map((p) => p.name))}, with the ride history.${many}`;
+    // A picture is far too big for a code. Within a family it travels by itself.
+    const photos = active.some((p) => p.photo) ? ' Photos aren’t in the code; a family shares those.' : '';
+    $('sync-what').textContent = `Show this code to the other phone to give it ${nameList(active.map((p) => p.name))}, with the ride history.${many}${photos}`;
     setStatus('');
     show();
     openModal(dialog);
@@ -1150,7 +1401,17 @@ function polyfillLightDismiss(): void {
 $('app-version').textContent = `v${__APP_VERSION__}`;
 $('app-version').title = `Family Passes version ${__APP_VERSION__}`;
 
+// First, so that with a PIN set the app is locked before anything below draws, asks or offers
+// anything, and so that on coming back into view it locks before anything is drawn again.
+const pinLock = initLockUi({
+  engine: () => engine,
+  render,
+  // No engine is the latest any more: whatever one is in the middle of, it saves and sends nothing (see startEngine).
+  silence: () => void engineCount++,
+  appUrl: familyAppUrl,
+});
 bindPassView();
+bindPhotoView();
 bindPassDialog();
 bindSettings();
 bindNameDialog();
@@ -1185,5 +1446,10 @@ window.addEventListener('pageshow', (e) => {
 });
 setupPwa();
 render();
-if (!settings.user) askName();
+schedulePrune();
+// Straight away, unless the app is locked: then once the PIN has been given. A link the app was
+// opened with waits the same way (its text is out of the address at once, as ever).
+whenClear(() => {
+  if (!settings.user) askName();
+});
 if (!takeSyncHash()) takeFamilyHash();

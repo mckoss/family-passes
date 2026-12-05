@@ -2,6 +2,16 @@
 
 All notable changes are listed here. The app follows [Semantic Versioning](https://semver.org/).
 
+## 1.1.0
+
+- **Other passes.** Choose "Other" when adding a pass, for a membership, a punch card, a library card or anything else the family shares. It needs only a name; a number, an expiration date and a count of uses are optional. With a number it is shown as a QR code, and with a count its uses are counted down like rides.
+- **Notes** on any pass, for what staff may ask: the member's name, the level, where it is accepted.
+- **A photo of the pass.** Add a picture of the card to any pass. It shows on the pass and opens full screen. The app makes it small first (at most 300 KB). If it shows the card's QR code, the number is filled in from it.
+- **Photos are shared in a family, encrypted.** A photo is encrypted on the phone with the family's key before upload, like everything else, and the server can't see it. A family can store 25 MB, at least 80 photos; the Family screen shows how much is used.
+- **PIN lock.** Settings → "Set a PIN" (4 digits or more). The app then asks for the PIN each time it is opened, and after more than a minute out of view. A forgotten PIN means erasing this phone's copy and joining the family again.
+- Backup files now include photos. A phone-to-phone code can't carry a photo, and says so.
+- Phones still on 1.0.0 ignore "Other" passes and don't keep notes or photos, until they update themselves.
+
 ## 1.0.0
 
 The first release called 1.0. Nothing about saved passes, backups or families changes format.

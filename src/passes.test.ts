@@ -1,13 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import {
   canUndo,
+  cleanNotes,
+  countText,
   createPass,
   editPass,
   expiry,
   expiryText,
   firstAdded,
   formatNumber,
+  hasCode,
   history,
+  isCounted,
+  isPhotoId,
+  MAX_NOTES,
+  NO_CODE,
   isIsoDate,
   localDay,
   mergePass,
@@ -35,6 +42,8 @@ const fields = (over: Partial<PassFields> = {}): PassFields => ({
   remaining: 20,
   expires: '2027-02-20',
   order: '',
+  notes: '',
+  photo: null,
   ...over,
 });
 
@@ -286,5 +295,102 @@ describe('listing', () => {
     const b = createPass(fields({ kind: 'vehicle', number: '2' }), at(5), 'b', 'Mike');
     const c = createPass(fields({ kind: 'passenger', number: '3' }), at(5), 'c', 'Mike');
     expect(sortPasses([c, a, b]).map((p) => p.id)).toEqual(['b', 'a', 'c']);
+  });
+});
+
+describe('other passes', () => {
+  const zoo = (over: Partial<PassFields> = {}) => make({ kind: 'other', name: 'Zoo membership', number: '', total: 0, remaining: 0, order: 'X', ...over });
+
+  it('needs no number and no count', () => {
+    const p = zoo();
+    expect(p).toMatchObject({ kind: 'other', name: 'Zoo membership', total: 0, order: '', events: [] });
+    expect(p.number).toBe(`${NO_CODE}id-1`);
+    expect(hasCode(p)).toBe(false);
+    expect(isCounted(p)).toBe(false);
+    expect(remainingOf(p)).toBe(0);
+    // Nothing to use, so nothing is recorded.
+    expect(useRides(p, 1, at(1), 'Mike')).toBe(p);
+  });
+
+  it('keeps its number when it has one, as the code holds it', () => {
+    const p = zoo({ number: ' MEMBER-00042-A ' });
+    expect(p.number).toBe('MEMBER-00042-A');
+    expect(hasCode(p)).toBe(true);
+    expect(hasCode(make())).toBe(true);
+  });
+
+  it('a ferry pass still needs a number and at least one ride', () => {
+    expect(make({ number: '', total: 0 })).toMatchObject({ number: '', total: 1 });
+  });
+
+  it('can be counted, like a punch card', () => {
+    let p = zoo({ name: 'Pool', total: 10, remaining: 10 });
+    expect(isCounted(p)).toBe(true);
+    p = useRides(p, 1, at(1), 'Debbie');
+    expect(remainingOf(p)).toBe(9);
+    expect(countText('other', 9)).toBe('9 uses');
+    expect(countText('other', 1)).toBe('1 use');
+    expect(countText('passenger', 1)).toBe('1 ride');
+  });
+
+  it('keeps the same stand-in number through edits, and takes a real one when given', () => {
+    const p = zoo();
+    const renamed = editPass(p, { ...fields(), kind: 'other', name: 'Zoo', number: '', total: 0 }, at(5), 'Mike');
+    expect(renamed.number).toBe(p.number);
+    expect(renamed.name).toBe('Zoo');
+    const numbered = editPass(renamed, { ...fields(), kind: 'other', name: 'Zoo', number: '4455', total: 0 }, at(6), 'Mike');
+    expect(numbered.number).toBe('4455');
+    // And back to none: a new stand-in, made from the pass's own id.
+    expect(editPass(numbered, { ...fields(), kind: 'other', number: '', total: 0 }, at(7), 'Mike').number).toBe(`${NO_CODE}id-1`);
+  });
+
+  it('editing a pass that isn’t counted records no correction', () => {
+    const p = editPass(zoo(), { ...fields(), kind: 'other', number: '', total: 0, remaining: 5 }, at(5), 'Mike');
+    expect(p.events).toEqual([]);
+  });
+
+  it('is listed after the ferry passes', () => {
+    const z = { ...zoo(), id: 'z', createdAt: 1 };
+    const v = { ...make(), id: 'v', createdAt: 3 };
+    const w = { ...make({ kind: 'passenger', number: '9' }), id: 'w', createdAt: 2 };
+    expect(sortPasses([z, w, v]).map((p) => p.id)).toEqual(['v', 'w', 'z']);
+  });
+});
+
+describe('notes and photos', () => {
+  const PHOTO = 'AAAAAAAAAAAAAAAAAAAAAA';
+
+  it('cleans notes: lines kept, other control characters and the excess dropped', () => {
+    expect(cleanNotes('  Family level\r\nGuests: 2\u0007\t ')).toBe('Family level\nGuests: 2');
+    expect(cleanNotes('x'.repeat(MAX_NOTES + 50))).toHaveLength(MAX_NOTES);
+    expect(cleanNotes(undefined)).toBe('');
+  });
+
+  it('a pass has notes and a photo only when it was given them', () => {
+    const plain = make();
+    expect('notes' in plain).toBe(false);
+    expect('photo' in plain).toBe(false);
+    const full = make({ notes: ' Guests: 2 ', photo: PHOTO });
+    expect(full).toMatchObject({ notes: 'Guests: 2', photo: PHOTO });
+    expect(make({ photo: 'not an id' }).photo).toBeUndefined();
+    expect(isPhotoId(PHOTO)).toBe(true);
+    expect(isPhotoId(`${PHOTO}A`)).toBe(false);
+  });
+
+  it('editing can change and remove them', () => {
+    const full = make({ notes: 'Guests: 2', photo: PHOTO });
+    const cleared = editPass(full, fields(), at(5), 'Mike');
+    expect('notes' in cleared).toBe(false);
+    expect('photo' in cleared).toBe(false);
+    expect(editPass(full, fields({ notes: 'Guests: 4', photo: PHOTO }), at(5), 'Mike')).toMatchObject({ notes: 'Guests: 4', photo: PHOTO });
+  });
+
+  it('merging takes them from the copy edited last, including their absence', () => {
+    const mine = make({ notes: 'Old', photo: PHOTO });
+    const theirs = editPass(mine, fields({ notes: 'New' }), at(5), 'Debbie');
+    expect(mergePass(mine, theirs).pass).toMatchObject({ notes: 'New' });
+    expect('photo' in mergePass(mine, theirs).pass).toBe(false);
+    // The other way round, the later edit still wins.
+    expect(mergePass(theirs, mine)).toMatchObject({ changed: false });
   });
 });
