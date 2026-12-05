@@ -347,3 +347,38 @@ test('a phone-to-phone link carries a pass that is not a ferry pass, and says it
   await expect(other.locator('#photo-open')).toBeHidden();
   await expect(other.locator('#photo-missing')).toHaveText('This pass has a photo, but the picture isn’t on this phone.');
 });
+
+// (Plain ASCII title: the test picks a file.)
+test('a forgotten PIN erases the photos too', async ({ page, context }, testInfo) => {
+  const check = await failOnErrorsOrCsp(context);
+  const file = await cardPhoto(page, testInfo, 'card.png');
+  await page.click('#add-open');
+  await page.check('input[name="kind"][value="other"]');
+  await page.fill('#f-name', 'Zoo');
+  await page.setInputFiles('#f-photo-file', file);
+  await expect(page.locator('#f-photo-preview')).toBeVisible();
+  await page.click('#pass-save');
+  await expect(page.locator('#photo-open')).toBeVisible();
+  expect(await storedPhotos(page)).toHaveLength(1);
+  await page.click('#back');
+
+  await page.click('#settings-open');
+  await page.click('#pin-set');
+  await page.fill('#pin-new', '4821');
+  await page.fill('#pin-again', '4821');
+  await page.click('#pin-save');
+  await expect(page.locator('#pin-dialog')).toBeHidden();
+
+  // Locked, neither the pass nor its photo can be seen.
+  await page.reload();
+  await expect(page.locator('#lock-dialog')).toBeVisible();
+  await expect(page.locator('#photo-open')).toBeHidden();
+  await expect(page.locator('.pass-card')).toHaveCount(0);
+
+  await page.click('#lock-forgot-open');
+  await page.click('#lock-erase');
+  await expect(page.locator('#name-dialog')).toBeVisible();
+  expect(await page.evaluate(() => localStorage.length)).toBe(0);
+  expect(await storedPhotos(page)).toEqual([]);
+  check();
+});

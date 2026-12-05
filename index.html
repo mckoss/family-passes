@@ -10,6 +10,8 @@
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Family Passes" />
+    <!-- With a PIN set, keeps the app undrawn until the lock screen is up (see the file). -->
+    <script src="/lock-boot.js"></script>
   </head>
   <body>
     <header class="app-header">
@@ -252,6 +254,15 @@
         <button type="button" class="btn" id="export">Save backup</button>
         <button type="button" class="btn" id="import-backup">Restore backup…</button>
         <input type="file" id="backup-file" accept="application/json,.json" hidden />
+      </div>
+
+      <!-- PIN lock: filled in and run by src/lockui.ts -->
+      <h2>PIN lock</h2>
+      <p class="hint" id="pin-hint"></p>
+      <div class="settings-row">
+        <button type="button" class="btn" id="pin-set">Set a PIN</button>
+        <button type="button" class="btn" id="pin-change" hidden>Change PIN</button>
+        <button type="button" class="btn" id="pin-off" hidden>Turn off PIN lock</button>
       </div>
 
       <div class="settings-row" id="install-row" hidden>
@@ -504,6 +515,65 @@
           <button class="btn primary" value="save">Continue</button>
         </div>
       </form>
+    </dialog>
+
+    <!-- PIN lock: both dialogs are run by src/lockui.ts. The fields are text made unreadable by the
+         style sheet, not password fields: a password manager must not offer to save or fill the PIN. -->
+    <dialog id="pin-dialog" aria-labelledby="pin-title">
+      <form id="pin-form" novalidate autocomplete="off">
+        <h1 id="pin-title"></h1>
+        <p id="pin-lead"></p>
+        <label class="field" id="pin-current-field">
+          <span class="label">Current PIN</span>
+          <input type="text" class="pin-input" id="pin-current" name="current-pin" inputmode="numeric" pattern="[0-9]*" maxlength="12" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="next" aria-describedby="pin-current-error" />
+          <span class="field-error" id="pin-current-error" role="status"></span>
+        </label>
+        <label class="field" id="pin-new-field">
+          <span class="label">New PIN <span class="muted">(4 to 12 digits)</span></span>
+          <input type="text" class="pin-input" id="pin-new" name="new-pin" inputmode="numeric" pattern="[0-9]*" maxlength="12" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="next" aria-describedby="pin-new-error" />
+          <span class="field-error" id="pin-new-error" role="status"></span>
+        </label>
+        <label class="field" id="pin-again-field">
+          <span class="label">New PIN again</span>
+          <input type="text" class="pin-input" id="pin-again" name="new-pin-again" inputmode="numeric" pattern="[0-9]*" maxlength="12" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="done" aria-describedby="pin-again-error" />
+          <span class="field-error" id="pin-again-error" role="status"></span>
+        </label>
+        <p class="hint" id="pin-warning">If you forget your PIN, the only way back in is to erase this phone’s copy of the passes and start again.</p>
+        <div class="dialog-actions">
+          <span class="spacer"></span>
+          <button type="button" class="btn" id="pin-cancel">Cancel</button>
+          <button type="submit" class="btn primary" id="pin-save"></button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="lock-dialog" aria-labelledby="lock-title" closedby="none">
+      <div class="lock-card">
+        <img src="/favicon.svg" alt="" width="64" height="64" />
+        <h1 id="lock-title">Family Passes</h1>
+        <form id="lock-form" novalidate autocomplete="off">
+          <label class="field">
+            <span class="label">Enter your PIN</span>
+            <input type="text" class="pin-input" id="lock-pin" name="pin" inputmode="numeric" pattern="[0-9]*" maxlength="12" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="go" aria-describedby="lock-message" autofocus />
+            <span class="field-error" id="lock-message"></span>
+          </label>
+          <button type="submit" class="btn primary" id="lock-unlock">Unlock</button>
+          <button type="button" class="link-btn" id="lock-forgot-open">Forgot your PIN?</button>
+        </form>
+        <div id="lock-forgot" hidden>
+          <h2 id="lock-forgot-title">Forgot your PIN?</h2>
+          <p>There is no way to look it up or reset it. The only way back in is to erase this phone’s copy of the passes and start again.</p>
+          <p>Passes that the rest of your family has are not affected. They come back when this phone joins the family again, with an invitation or the recovery code.</p>
+          <p>Passes that only this phone had are gone, unless you saved a backup file.</p>
+          <p class="import-status" id="lock-erase-status" role="status" hidden></p>
+          <div class="lock-actions">
+            <button type="button" class="btn" id="lock-forgot-back">Go back</button>
+            <button type="button" class="btn danger" id="lock-erase">Erase and start again</button>
+          </div>
+        </div>
+        <!-- What happened, said once. (The message under the field counts down, so it isn't read out as it changes.) -->
+        <div class="visually-hidden" id="lock-live" role="status"></div>
+      </div>
     </dialog>
 
     <div role="region" aria-label="Notifications" class="toast-region">
