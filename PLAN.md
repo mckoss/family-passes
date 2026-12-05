@@ -187,8 +187,10 @@ One real pass was checked: a children's museum membership. Its QR code holds onl
 - **An Apple Wallet file (`.pkpass`).** When an issuer offers "Add to Apple Wallet", the download is a zip file containing `pass.json`, which states exactly what the app wants: the code's content and type, the organization, a description, the expiration date and every labelled field, plus the logo images. The app can open it entirely on the phone, with no server and no need to check the file's signature. This is more reliable than reading a screenshot.
   - The person picks the file in the add form. Receiving it straight from the phone's share or "open with" list needs the share-target work in the backlog.
   - An iPhone user can also send a pass from Apple Wallet as this kind of file.
-  - It only helps when the issuer offers Apple Wallet. WSF does not, so ferry passes keep coming in by paste or screenshot.
-- **An "Add to Google Wallet" link**, possibly. Some of these links carry the pass's details inside the link, which the app could read. Others carry only a reference to details held by Google, which it can't. Untested.
+  - It only helps when the issuer offers Apple Wallet. **WSF does**: a mobile pass can be downloaded in Apple Wallet format, so ferry passes can come in this way too, with paste and screenshot as the fallback.
+  - Google Wallet imports the same file, so supporting it covers passes offered for either wallet in this form.
+  - To check in a real WSF file before building: which fields it carries (rides, expiration, order number), and whether it names a web address for updates. Apple Wallet passes can name one so the wallet can fetch changes; if WSF's does, it may be a way to read the rides left, which the store's web pages don't allow. Unverified.
+- **An "Add to Google Wallet" link.** Google Wallet has no pass file; a pass arrives as a link. Some of these links carry the pass's details inside the link, which the app could read when the link is pasted in. Others carry only a reference to details held by Google, which it can't. Untested.
 
 There is no way to read passes back out of Google Wallet, so a pass already saved there has to be added from its original file, email or a screenshot.
 
