@@ -9,3 +9,6 @@ blob-report
 public/ocr
 *.log
 .DS_Store
+
+# Local server data
+/data

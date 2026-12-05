@@ -10,9 +10,10 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "TZ=UTC vitest run",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p e2e",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p server && tsc --noEmit -p e2e",
     "e2e": "playwright test",
-    "icons": "node scripts/gen-icons.mjs"
+    "icons": "node scripts/gen-icons.mjs",
+    "start": "node server/main.ts"
   },
   "dependencies": {
     "@tesseract.js-data/eng": "^1.0.0",
@@ -30,5 +31,8 @@
     "vite": "^8.4.1",
     "vite-plugin-pwa": "^2.0.0",
     "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": ">=22.18"
   }
 }

@@ -1,4 +1,7 @@
-name: Build and deploy
+name: CI
+
+# Railway deploys main only after every job here has passed for that commit
+# (the service's "Wait for CI" setting), so a red run never reaches production.
 
 on:
   push:
@@ -8,15 +11,13 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: pages-${{ github.ref }}
+  group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  build:
+  test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -25,16 +26,9 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run typecheck
       - run: npm test
       - run: npm run build
-        env:
-          # Project pages are served from /<repo>/ (https://mckoss.com/wsf-pass-manager/)
-          BASE_PATH: /${{ github.event.repository.name }}/
-      # Only main is published (PRs and manual runs on other branches just test).
-      - if: github.ref == 'refs/heads/main'
-        uses: actions/upload-pages-artifact@v4
-        with:
-          path: dist
 
   e2e:
     runs-on: ubuntu-latest
@@ -45,7 +39,6 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx tsc --noEmit -p e2e
       - run: npx playwright install --with-deps chromium
       - run: npm run e2e
       - if: failure()
@@ -57,13 +50,19 @@ jobs:
             test-results
           retention-days: 7
 
-  deploy:
-    if: github.ref == 'refs/heads/main'
-    needs: [build, e2e]
+  # Builds the same image Railway builds and checks that it starts and answers.
+  image:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4
+      - uses: actions/checkout@v5
+      - run: docker build -t family-passes .
+      - name: Start the image and check it answers
+        run: |
+          docker run -d --name app -p 8080:8080 -e DATA_DIR=/tmp/data family-passes
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:8080/api/health; then ok=1; break; fi
+            sleep 1
+          done
+          docker logs app
+          test "${ok:-}" = 1
+          curl -fsS http://localhost:8080/ | grep -qi '<title>'
