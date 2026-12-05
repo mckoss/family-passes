@@ -1,4 +1,5 @@
-// Generates public/favicon.svg and the PNG app icons. Requires Playwright (Chromium) to rasterize.
+// Generates public/favicon.svg, the landing page's copy of it (landing/img/logo.svg) and the PNG app
+// icons. Requires Playwright (Chromium) to rasterize.
 // Usage: npm run icons
 import { writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -64,6 +65,8 @@ ${maskable ? `<g transform="translate(32 32) scale(.8) translate(-32 -32)">${art
 }
 
 writeFileSync('public/favicon.svg', svg({ rounded: true }));
+// The landing page shows the same logo; it is built separately and cannot reach public/.
+writeFileSync('landing/img/logo.svg', svg({ rounded: true }));
 
 const targets = [
   ['public/icons/pwa-192.png', 192, { rounded: true }],
