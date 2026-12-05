@@ -156,6 +156,56 @@ Each step can ship by itself.
 - **"Bought by"** as a field in the add form, or always the person adding.
 - **Whether the existing phone-to-phone code stays** as an offline fallback once families exist. The plan above assumes it does.
 
+## Proposed: other kinds of passes
+
+**Status:** direction agreed, not designed in detail, not built.
+
+### Direction
+
+- The app becomes a **family pass manager**: any pass the family uses together, such as a museum membership, alongside the ferry passes.
+- Ferry passes stay as built-in presets (20 and 10 rides, the screenshot reader, the WSF links).
+- The app is not being renamed for now. It will move to its own subdomain of mckoss.com; see "Bringing in passes from the current app" above.
+- Passes are not moved into Google Wallet. See "Considered and set aside" below.
+
+### A general pass type
+
+What differs from a ferry pass:
+
+- **The ride count is optional.** A membership is unlimited until it expires, so the counter and "Use 1 ride" are hidden. A visit log ("Debbie visited Dec 5") stays possible.
+- **More details to show.** Labelled fields such as member name, membership name, level and member ID, since staff may ask for them. The ID is not always the number in the code.
+- **Notes**, for things like reciprocal admission elsewhere.
+- **A link per pass**, in place of "Check on WSF" and the buy link.
+- **Other code types.** Membership cards often use striped barcodes (Code 128) or PDF417 and Aztec codes. The app draws and reads only QR codes today, so this needs a barcode library.
+- **Possibly a photo of the card**, for venues that want to see it. Photos are far larger than events, which matters for the sync server.
+
+One real pass was checked: a children's museum membership. Its QR code holds only the nine-digit number printed under it, so the app can redraw the identical code. Today's app reads that number from a screenshot but nothing else, and files it as a vehicle pass with 20 rides.
+
+### Ways to add a pass
+
+- **Paste the number or scan the code**, as now.
+- **A screenshot**, as now, with a general reader for layouts that aren't the ferry pass: find the code and the expiration date, and offer the rest as editable fields.
+- **An Apple Wallet file (`.pkpass`).** When an issuer offers "Add to Apple Wallet", the download is a zip file containing `pass.json`, which states exactly what the app wants: the code's content and type, the organization, a description, the expiration date and every labelled field, plus the logo images. The app can open it entirely on the phone, with no server and no need to check the file's signature. This is more reliable than reading a screenshot.
+  - The person picks the file in the add form. Receiving it straight from the phone's share or "open with" list needs the share-target work in the backlog.
+  - An iPhone user can also send a pass from Apple Wallet as this kind of file.
+  - It only helps when the issuer offers Apple Wallet. WSF does not, so ferry passes keep coming in by paste or screenshot.
+- **An "Add to Google Wallet" link**, possibly. Some of these links carry the pass's details inside the link, which the app could read. Others carry only a reference to details held by Google, which it can't. Untested.
+
+There is no way to read passes back out of Google Wallet, so a pass already saved there has to be added from its original file, email or a screenshot.
+
+### Passes that can't be carried
+
+- Codes that change every few seconds, and tap-to-enter passes. Only the issuer holds the secret behind them, so they can't be copied into any other app.
+- Venues that accept only their own app.
+
+### Considered and set aside
+
+- **Building on Google Wallet.** The app's server could register with Google as a pass issuer, create a Wallet pass for each family pass and update its text when a ride is recorded. Set aside because the server and Google would both hold the pass numbers, it leaves out iPhones, rides would still be recorded in this app, and it needs Google's review. Wallet has no use counter, shared history or family group, so the app does not duplicate it.
+
+### Open decisions
+
+- Which barcode library, and how much it adds to the app's size.
+- Whether to store a photo of the card, given its effect on sync.
+
 ## Backlog
 
 - **Share to the app.** Register as a share target, so a pass screenshot can be sent to the app straight from the phone's share sheet. Needs a custom service worker to receive the shared file.

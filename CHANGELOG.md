@@ -2,6 +2,10 @@
 
 All notable changes are listed here. The app follows [Semantic Versioning](https://semver.org/).
 
+## 0.2.5
+
+- PLAN.md records the direction toward a family pass manager: a general pass type, adding passes from Apple Wallet files, and why it does not build on Google Wallet. Nothing in the app changes.
+
 ## 0.2.4
 
 - PLAN.md says how passes move from this app into the planned family version: through the backup file. Nothing in the app changes.
