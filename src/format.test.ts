@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countdown, formatDate, formatDay, relativeTime } from './format';
+import { formatDate, formatDay, relativeTime, timeLeft } from './format';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -28,16 +28,20 @@ describe('relativeTime', () => {
   });
 });
 
-describe('countdown', () => {
-  it('shows minutes and seconds, rounding a started second up', () => {
-    expect(countdown(15 * MINUTE)).toBe('15:00');
-    expect(countdown(14 * MINUTE + 4_001)).toBe('14:05');
-    expect(countdown(999)).toBe('0:01');
+describe('timeLeft', () => {
+  it('counts a started hour or minute as a whole one', () => {
+    expect(timeLeft(DAY)).toBe('About 24 hours');
+    expect(timeLeft(DAY - 1_000)).toBe('About 24 hours');
+    expect(timeLeft(HOUR + 1)).toBe('About 2 hours');
+    expect(timeLeft(HOUR)).toBe('60 minutes');
+    expect(timeLeft(14 * MINUTE + 4_001)).toBe('15 minutes');
+    expect(timeLeft(MINUTE + 1)).toBe('2 minutes');
   });
 
-  it('never goes below zero', () => {
-    expect(countdown(0)).toBe('0:00');
-    expect(countdown(-5_000)).toBe('0:00');
+  it('stops counting in the last minute, and never goes below it', () => {
+    expect(timeLeft(MINUTE)).toBe('Less than a minute');
+    expect(timeLeft(0)).toBe('Less than a minute');
+    expect(timeLeft(-5_000)).toBe('Less than a minute');
   });
 });
 

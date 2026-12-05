@@ -53,7 +53,7 @@ export const phoneName = (d: Pick<FamilyDevice, 'name'>): string => d.name || 'U
 
 /** How and when a phone came into the family. */
 export function phoneJoined(d: FamilyDevice): string {
-  const how = d.via === 'create' ? 'Started the family' : d.via === 'recovery' ? 'Joined with the recovery code' : 'Joined with an invitation';
+  const how = d.via === 'create' ? 'Set up family sharing' : d.via === 'recovery' ? 'Joined with the recovery code' : 'Joined with an invitation';
   return `${how} ${formatDay(d.createdAt)}`;
 }
 
@@ -73,7 +73,7 @@ export function joinFailure(code: FamilyErrorCode, message: string, kind: JoinKi
   if (code === 'invalid_invite') {
     if (kind === 'join') return 'That invitation has expired or was already used. Ask for a new one.';
     if (kind === 'recover') return 'That recovery code no longer works. It was replaced or cancelled.';
-    return 'That code no longer works. An invitation works once, for 15 minutes; a recovery code stops working when it is replaced or cancelled.';
+    return 'That code no longer works. An invitation works once, for 24 hours; a recovery code stops working when it is replaced or cancelled.';
   }
   if (code === 'network') return 'Couldn’t reach the server. Check your connection and try again.';
   return sentence(message);

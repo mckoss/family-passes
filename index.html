@@ -302,7 +302,7 @@
         <p class="hint">What is shared is encrypted on your phones; the server can’t read it.</p>
         <a class="text-link" href="/#privacy" target="_blank" rel="noopener">How it stays private</a>
         <div class="settings-row">
-          <button type="button" class="btn primary" id="family-start">Start a family</button>
+          <button type="button" class="btn primary" id="family-start">Invite your family members</button>
           <button type="button" class="btn" id="family-join">Join a family</button>
         </div>
         <p class="import-status warn" id="family-none-status" role="status" hidden></p>
@@ -311,7 +311,7 @@
       <div id="family-active" hidden>
         <p class="family-sync" id="family-sync-text"></p>
         <div class="settings-row family-top">
-          <button type="button" class="btn primary" id="family-invite">Invite a phone</button>
+          <button type="button" class="btn primary" id="family-invite">Invite a family member</button>
           <button type="button" class="btn" id="family-sync-now">Sync now</button>
         </div>
         <p class="import-status warn" id="family-invite-status" role="status" hidden></p>
@@ -350,13 +350,13 @@
     </dialog>
 
     <dialog id="invite-dialog" class="sheet" aria-labelledby="invite-title">
-      <h1 id="invite-title">Invite a phone</h1>
+      <h1 id="invite-title">Invite a family member</h1>
       <div id="invite-live">
         <div class="qr-card sync-card">
           <div class="qr" id="invite-qr" role="img" aria-label="Invitation code for the other phone to scan"></div>
         </div>
         <p>Scan this with the other phone’s camera, or from Family Passes on that phone: Family → Join a family.</p>
-        <p class="invite-timer">Works once, for 15 minutes. <span id="invite-countdown"></span></p>
+        <p class="invite-timer">Works once, for 24 hours. <span id="invite-countdown"></span></p>
         <div class="settings-row">
           <button type="button" class="btn" id="invite-copy">Copy link</button>
           <button type="button" class="btn" id="invite-share" hidden>Share…</button>
@@ -367,7 +367,7 @@
         </label>
       </div>
       <div id="invite-expired" hidden>
-        <p>This invitation has expired. Invitations work for 15 minutes.</p>
+        <p>This invitation has expired. Invitations work for 24 hours.</p>
         <div class="settings-row">
           <button type="button" class="btn primary" id="invite-new">New invitation</button>
         </div>
@@ -382,7 +382,7 @@
 
     <dialog id="join-dialog" class="sheet" aria-labelledby="join-title" closedby="any">
       <h1 id="join-title">Join a family</h1>
-      <p>On a phone that is already in the family, choose Family, then “Invite a phone”. It shows a code to scan and a link to send.</p>
+      <p>On a phone that is already in the family, choose Family, then “Invite a family member”. It shows a code to scan and a link to send.</p>
       <div class="settings-row">
         <button type="button" class="btn primary" id="join-scan">Scan the invitation</button>
       </div>

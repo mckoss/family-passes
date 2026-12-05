@@ -106,7 +106,7 @@ describe('linked phones', () => {
 
   it('says how and when a phone joined', () => {
     const day = formatDay(device().createdAt);
-    expect(phoneJoined(device({ via: 'create' }))).toBe(`Started the family ${day}`);
+    expect(phoneJoined(device({ via: 'create' }))).toBe(`Set up family sharing ${day}`);
     expect(phoneJoined(device({ via: 'invite' }))).toBe(`Joined with an invitation ${day}`);
     expect(phoneJoined(device({ via: 'recovery' }))).toBe(`Joined with the recovery code ${day}`);
   });

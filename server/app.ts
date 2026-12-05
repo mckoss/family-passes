@@ -40,7 +40,7 @@ export const DEFAULT_LIMITS: Limits = {
   channelEvents: 20_000,
   devices: 20,
   invites: 20,
-  inviteLifeMs: 15 * 60_000,
+  inviteLifeMs: 24 * 60 * 60_000,
   retentionMonths: 18,
   requestsPerMinute: 120,
   joinsPerMinute: 10,

@@ -101,7 +101,7 @@ Any call can also answer `429 rate_limited` with a `Retry-After` header (seconds
 Details:
 
 - **Creating a family** makes the channel and its first device (`via: "create"`).
-- **Invites** (`kind: "invite"`) work once and expire 15 minutes after they are made. A channel can have several outstanding.
+- **Invites** (`kind: "invite"`) work once and expire 24 hours after they are made. A channel can have several outstanding.
 - **The recovery code** (`kind: "recovery"`) never expires and can be used any number of times. A channel has at most one; making a new one replaces the old one. `DELETE …/recovery` cancels it.
 - **Joining** with a valid code makes a new device. An invite is marked used; a recovery code is not.
 - **Events** are numbered per channel from 1 in the order the server stored them. `after` defaults to 0. A response holds at most 500 events; `more` says whether to ask again. Uploading an event whose `id` the channel already has is ignored (that is how a retry is made safe). Reading or writing events updates the device's `lastSeenAt`.

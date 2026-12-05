@@ -49,7 +49,7 @@ describe('family API client', () => {
     const mike = await family();
     const code = newCode();
     const { expiresAt } = await api.createInvite(mike, await sha256Hex(code), 'invite');
-    expect(expiresAt).toBe(clock + 15 * 60_000);
+    expect(expiresAt).toBe(clock + 24 * 60 * 60_000);
     const joined = await api.join(CHANNEL, code);
     expect(joined.via).toBe('invite');
     const debbie: Session = { channel: CHANNEL, token: joined.token };
@@ -78,7 +78,7 @@ describe('family API client', () => {
     expect(await failure(api.join(CHANNEL, code))).toMatchObject({ status: 403, code: 'invalid_invite' });
     const late = newCode();
     await api.createInvite(mike, await sha256Hex(late), 'invite');
-    clock += 15 * 60_000;
+    clock += 24 * 60 * 60_000;
     expect(await failure(api.join(CHANNEL, late))).toMatchObject({ status: 403, code: 'invalid_invite' });
     expect(await failure(api.join('f'.repeat(32), code))).toMatchObject({ status: 404, code: 'not_found' });
   });

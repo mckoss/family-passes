@@ -102,7 +102,7 @@ describe('the family engine against the real server', () => {
     // Debbie joins with a pass of her own: each phone ends up with both.
     const invite = await mike.engine.invite();
     expect(invite.link.startsWith(`${APP}#join=`)).toBe(true);
-    expect(invite.expiresAt).toBe(clock + 15 * 60_000);
+    expect(invite.expiresAt).toBe(clock + 24 * 60 * 60_000);
     const debbie = phone('Debbie', [createPass(fields({ kind: 'passenger', name: 'Walk-on', number: WALK, total: 10, remaining: 10 }), tick(), 'd1', 'Debbie')]);
     expect(await debbie.engine.join(invite.link)).toBe('invite');
     await mike.engine.sync();

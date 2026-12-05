@@ -36,8 +36,12 @@ export function relativeTime(then: number, now: number): string {
   return `on ${formatDay(then)}`;
 }
 
-/** Minutes and seconds left, as in "14:05". Never negative. */
-export function countdown(ms: number): string {
-  const seconds = Math.max(0, Math.ceil(ms / 1000));
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+/**
+ * How long is left, in words, as in "About 23 hours", "42 minutes" or "Less than a minute". A
+ * started hour or minute counts as a whole one, so it never promises less time than there is.
+ */
+export function timeLeft(ms: number): string {
+  if (ms > HOUR) return `About ${Math.ceil(ms / HOUR)} hours`;
+  if (ms > MINUTE) return `${Math.ceil(ms / MINUTE)} minutes`;
+  return 'Less than a minute';
 }

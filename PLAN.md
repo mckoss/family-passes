@@ -34,7 +34,7 @@ The exact formats, calls and limits are in [docs/family-protocol.md](docs/family
 - **Two values from the key.** A channel ID, which the server sees and files the family's events under, and an encryption key, which it never sees.
 - **Encrypted events.** Everything shared is encrypted on the phone before upload. The server keeps a numbered list of encrypted blobs per channel.
 - **Each phone has its own access.** The server gives every phone its own token and keeps only a hash of it. That is what lets one phone be removed without the others doing anything.
-- **Invitations** work once and for 15 minutes. The server keeps a hash of the code, never the code.
+- **Invitations** work once and for 24 hours. The server keeps a hash of the code, never the code.
 - **The recovery code** is an invitation that does not expire and can be used again. A family has at most one; making a new one or cancelling it stops the old one.
 - **Because the family key is random,** nothing depends on pass numbers being hard to guess, and no slow key derivation is needed.
 

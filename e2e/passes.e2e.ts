@@ -93,6 +93,18 @@ test('with a vehicle pass saved, the next pass defaults to passenger', async ({ 
   await expect(page.locator('#f-total')).toHaveValue('10');
 });
 
+test('a pass that isn’t a ferry pass, such as a membership with a short number, is kept and its code scans', async ({ page }) => {
+  const check = failOnPageErrors(page);
+  // The landing page says other passes with a QR code can be kept: a short number, and one with letters.
+  await addPass(page, { number: '000 111 222', kind: 'passenger', name: 'Museum' });
+  expect(await scanShownCode(page)).toBe('000111222');
+  await addPass(page, { number: 'MEMBER-00042-A', kind: 'passenger', name: 'Pool' });
+  expect(await scanShownCode(page)).toBe('MEMBER-00042-A');
+  await page.reload();
+  expect(await scanShownCode(page)).toBe('MEMBER-00042-A');
+  check();
+});
+
 test('two passes are listed, and can be switched between while presenting', async ({ page }) => {
   await addPass(page, { number: WALK, kind: 'passenger', name: 'Walk-ons' });
   await addPass(page, { number: CAR, kind: 'vehicle', name: 'Car' });

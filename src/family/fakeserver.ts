@@ -40,7 +40,7 @@ interface Channel {
   events: OutEvent[];
 }
 
-const INVITE_MS = 15 * 60_000;
+const INVITE_MS = 24 * 60 * 60_000;
 const MAX_BODY = 256 * 1024;
 const MAX_DATA = 16 * 1024;
 const MAX_UPLOAD = 200;
