@@ -167,6 +167,21 @@ test('a pass can be edited', async ({ page }) => {
   expect(await scanShownCode(page)).toBe(CAR);
 });
 
+// The header stays on screen while the page scrolls. With larger text the buttons sit below the
+// fold, so the page is scrolled when the code comes back into view.
+test('a code scrolled back into view is not hidden under the header', async ({ page }) => {
+  await addPass(page, { number: CAR, name: 'Car' });
+  await page.addStyleTag({ content: 'body { line-height: 2.2 !important }' });
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
+
+  await page.locator('#qr').scrollIntoViewIfNeeded();
+  const header = await page.locator('header').boundingBox();
+  const qr = await page.locator('#qr').boundingBox();
+  expect(qr!.y).toBeGreaterThanOrEqual(header!.y + header!.height);
+  expect(await scanShownCode(page)).toBe(CAR);
+});
+
 test('closing a changed form asks before discarding', async ({ page }) => {
   await page.click('#add-open');
   await page.click('#pass-cancel'); // nothing typed: closes straight away
