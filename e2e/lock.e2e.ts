@@ -567,7 +567,7 @@ test('a forgotten PIN in a family: the phone leaves, the family keeps its passes
   await debbie.fill('#name-input', 'Debbie');
   await debbie.keyboard.press('Enter');
   await expect(debbie.locator('#empty')).toBeVisible();
-  await expect(debbie.locator('#family-open')).toBeVisible();
+  await expect(debbie.locator('#family-status')).toBeHidden();
   await joinWith(debbie, await inviteLink(mike));
   await expect(passNames(debbie)).toHaveText(['Car', 'Walk-ons']);
   await syncNow(mike);

@@ -2,6 +2,14 @@
 
 All notable changes are listed here. The app follows [Semantic Versioning](https://semver.org/).
 
+## 1.3.0
+
+- **Family is a page of its own.** It used to open as a sheet over the list of passes. It now has its own address, like History, and the browser's Back button works with it.
+- **A bar at the bottom of the screen** leads to the three pages: Passes, History and Family. It is on every page, a pass's page included. The Family tab shows a mark when a change is waiting to be sent or the last sync failed.
+- The "Family" and "History" buttons under the list of passes are gone; the bar replaces them. History no longer has a Back button, for the same reason.
+- Every page starts at its top when you switch to it.
+- After copying passes in from another phone while on Family or History, the app shows the list of passes.
+
 ## 1.2.0
 
 - **History page.** "History" on the list of passes opens one page for the whole family.

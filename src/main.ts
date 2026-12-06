@@ -204,16 +204,36 @@ function currentPass(): Pass | null {
 const passHref = (p: Pick<Pass, 'id'>) => `#/pass/${encodeURIComponent(p.id)}`;
 
 const HISTORY_HASH = '#/history';
-const onHistory = (): boolean => location.hash === HISTORY_HASH;
+const FAMILY_HASH = '#/family';
+
+/** The app's pages. The list of passes, History and Family are side by side; a pass is opened from the list. */
+type PageName = 'home' | 'pass' | 'history' | 'family';
+
+function pageNow(): PageName {
+  if (currentPass()) return 'pass';
+  if (location.hash === HISTORY_HASH) return 'history';
+  return location.hash === FAMILY_HASH ? 'family' : 'home';
+}
 
 function go(hash: string): void {
-  if (location.hash === hash || (hash === '#/' && !routeId() && !onHistory())) render();
+  // The list of passes has two addresses, with and without `#/`. Going there from the address of
+  // a pass that is gone changes the address too.
+  const atHome = !routeId() && location.hash !== HISTORY_HASH && location.hash !== FAMILY_HASH;
+  if (location.hash === hash || (hash === '#/' && atHome)) render();
   else location.hash = hash;
 }
 
+/** Passes were just copied in from another phone: show the list they are on, if History or Family is showing. */
+function showPasses(): void {
+  if (shownPage === 'history' || shownPage === 'family') go('#/');
+}
+
 let shownId: string | null = null;
-/** The History page was the one drawn last. */
-let historyShown = false;
+/** The page drawn last. Null before the first, and while the app is locked. */
+let shownPage: PageName | null = null;
+
+/** The bottom bar's link for each page. A pass belongs to the list of passes. */
+const NAV: Record<PageName, string> = { home: 'nav-passes', pass: 'nav-passes', history: 'nav-history', family: 'nav-family' };
 
 function render(): void {
   if (pinLock.locked()) {
@@ -224,22 +244,34 @@ function render(): void {
     return;
   }
   const p = currentPass();
-  const hist = !p && onHistory();
+  const page = pageNow();
   if (p?.id !== shownId) riders = 1;
   shownId = p?.id ?? null;
-  $('view-home').hidden = !!p || hist;
-  $('view-pass').hidden = !p;
-  $('view-history').hidden = !hist;
-  $('back').hidden = !p && !hist;
-  $('add-open').hidden = !!p || hist;
-  document.title = p ? `${p.name} · Family Passes` : hist ? 'History · Family Passes' : 'Family Passes';
-  const opened = hist && !historyShown;
-  historyShown = hist;
+  $('view-home').hidden = page !== 'home';
+  $('view-pass').hidden = page !== 'pass';
+  $('view-history').hidden = page !== 'history';
+  $('view-family').hidden = page !== 'family';
+  // Only a pass has a page above it to go back to; the others are reached from the bar at the bottom.
+  $('back').hidden = page !== 'pass';
+  $('add-open').hidden = page !== 'home';
+  for (const id of new Set(Object.values(NAV))) {
+    if (id === NAV[page]) $(id).setAttribute('aria-current', 'page');
+    else $(id).removeAttribute('aria-current');
+  }
+  document.title = p ? `${p.name} · Family Passes` : page === 'history' ? 'History · Family Passes' : page === 'family' ? 'Family · Family Passes' : 'Family Passes';
+  const opened = page !== shownPage;
+  shownPage = page;
+  // A page starts at its top, whatever was scrolled to on the one before.
+  if (opened) window.scrollTo(0, 0);
   if (p) renderPass(p);
-  else if (hist) {
-    if (opened) historyUi.opened();
-    historyUi.render();
-  } else renderHome();
+  else {
+    // The list of passes is kept drawn under History and Family too, so nothing stale is left in it.
+    renderHome();
+    if (page === 'history') {
+      if (opened) historyUi.opened();
+      historyUi.render();
+    } else if (page === 'family' && opened) family?.opened();
+  }
   void syncWakeLock();
 }
 
@@ -1270,7 +1302,7 @@ function bindSync(): void {
   // The one scanner reads whatever it is shown: a sync code, a family invitation, or a pass.
   const onCode = (text: string) => {
     if (parseFamilyLink(text)) {
-      // An invitation or recovery code: ask before joining. The Family dialog, if open, stays.
+      // An invitation or recovery code: ask before joining.
       scanDialog.close();
       dialog.close();
       family?.offer(text);
@@ -1311,6 +1343,7 @@ function bindSync(): void {
     }
     closeDialogs();
     toast(mergeSummary(added, updated, data.sender));
+    showPasses();
   };
 
   const scanner = new CameraScanner($<HTMLVideoElement>('scan-video'), onCode);
@@ -1343,7 +1376,9 @@ function bindSync(): void {
     received = null;
     if (!accept || !data) return;
     const result = mergePasses(passes, data.passes);
-    if (commit(result.passes)) toast(mergeSummary(result.added, result.updated, data.sender));
+    if (!commit(result.passes)) return;
+    toast(mergeSummary(result.added, result.updated, data.sender));
+    showPasses();
   });
 
   // Dialog close events don't bubble, hence the capture. Whatever had to wait gets its turn now.
@@ -1440,11 +1475,13 @@ family = initFamilyUi({
   whenClear,
   scan: () => openScanner(),
   receiveSync: receive,
+  showing: () => shownPage === 'family',
+  go: () => go(FAMILY_HASH),
   // The History page lists the family's phones too.
   onChange: () => {
-    if (historyShown && !pinLock.locked()) historyUi.render();
+    if (shownPage === 'history' && !pinLock.locked()) historyUi.render();
   },
-  watchingPhones: () => historyShown,
+  watchingPhones: () => shownPage === 'family' || shownPage === 'history',
 });
 polyfillLightDismiss();
 window.addEventListener('hashchange', () => {

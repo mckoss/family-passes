@@ -103,7 +103,7 @@ test('starting a family asks for a name, and an invited phone joins by link and 
   await expect(mike.locator('#family-sync-text')).toHaveText('Up to date · synced just now');
   await closeFamily(mike);
   await expect(mike.locator('#family-status')).toHaveText('Family · up to date');
-  await expect(mike.locator('#family-open')).toBeHidden();
+  await expect(mike.locator('#family-status')).toBeVisible();
 
   await addPass(mike, { number: CAR, name: 'Car' });
   await synced(mike);
@@ -141,7 +141,7 @@ test('starting a family asks for a name, and an invited phone joins by link and 
   await expect(eve.page.locator('#join-confirm')).toBeVisible();
   await eve.page.click('#join-no');
   await expect(eve.page.locator('#join-confirm')).toBeHidden();
-  await expect(eve.page.locator('#family-open')).toBeVisible();
+  await expect(eve.page.locator('#family-status')).toBeHidden();
   expect(await storedPasses(eve.page)).toHaveLength(0);
 
   checkMike();
@@ -244,7 +244,7 @@ test('joining by pasting the invitation link', async ({ page: mike, browser }, t
   check();
 });
 
-test('scanning an invitation joins, from the Family dialog or the phone-to-phone scanner', async ({ page: mike, browser }, testInfo) => {
+test('scanning an invitation joins, from the Family page or the phone-to-phone scanner', async ({ page: mike, browser }, testInfo) => {
   await mikesFamily(mike);
 
   // From Family, Join a family.
@@ -292,8 +292,10 @@ test('a phone-to-phone sync code scanned where an invitation was expected still 
   await debbie.page.click('#join-scan');
   await expect(debbie.page.locator('#toast')).toContainText('Added “Car” from Mike.', { timeout: 15_000 });
   await expect(debbie.page.locator('dialog[open]')).toHaveCount(0);
+  // From the Family page, the passes that came in are shown on their own page.
+  await expect(debbie.page.locator('#view-home')).toBeVisible();
   await expect(passNames(debbie.page)).toHaveText(['Car']);
-  await expect(debbie.page.locator('#family-open')).toBeVisible(); // copied, not joined
+  await expect(debbie.page.locator('#family-status')).toBeHidden(); // copied, not joined
 
   // Pasted instead, it is offered the usual way.
   const eve = await phone(browser, testInfo, 'Eve');
@@ -343,7 +345,7 @@ test('linked phones are listed by name, and a removed phone keeps its passes and
   await expect(debbie.locator('#family-status')).toBeHidden();
   await expect(passNames(debbie)).toHaveText(['Car']);
 
-  // The Family dialog says the same, and “OK” puts the phone back where a phone with no family is.
+  // The Family page says the same, and “OK” puts the phone back where a phone with no family is.
   await openFamily(debbie);
   await expect(debbie.locator('#family-removed-note')).toContainText('This phone was removed from the family.');
   await expect(debbie.locator('#family-none')).toBeHidden();
@@ -354,7 +356,7 @@ test('linked phones are listed by name, and a removed phone keeps its passes and
   await expect(debbie.locator('#family-join')).toBeVisible();
   await closeFamily(debbie);
   await expect(debbie.locator('#family-removed')).toBeHidden();
-  await expect(debbie.locator('#family-open')).toBeVisible();
+  await expect(debbie.locator('#family-status')).toBeHidden();
   await expect(passNames(debbie)).toHaveText(['Car']);
 
   // What she does now stays on her phone.
@@ -415,7 +417,7 @@ test('a recovery code is shown once, brings a new phone back in, and stops worki
   const replacement = await phone(browser, testInfo, 'Mike');
   await joinWith(replacement.page, link!, 'You’re back in the family.');
   await expect(passNames(replacement.page)).toHaveText(['Car']);
-  expect(new URL(replacement.page.url()).hash).toBe('');
+  expect(new URL(replacement.page.url()).hash).toBe('#/'); // nothing of the link is left in the address
 
   // Cancelled, the same link is refused, and so is the code typed in.
   await mike.click('#recovery-cancel');
@@ -479,7 +481,7 @@ test('a ride used offline waits, and reaches the family when the phone is back o
   await debbie.click('#back');
   await expect(debbie.locator('#family-status')).toHaveText('Family · 1 change waiting — will send when online');
 
-  // The Family dialog still opens. What needs the server says so, and offers to try again.
+  // The Family page still opens. What needs the server says so, and offers to try again.
   await openFamily(debbie);
   await expect(debbie.locator('#family-sync-text')).toContainText('1 change waiting — will send when online');
   await expect(debbie.locator('#family-phones-error')).toContainText('Couldn’t reach the server.');
@@ -520,7 +522,7 @@ test('leaving a family keeps the passes on the phone', async ({ page: mike, brow
   await expect(debbie.locator('#family-start')).toBeVisible();
   await closeFamily(debbie);
   await expect(debbie.locator('#family-status')).toBeHidden();
-  await expect(debbie.locator('#family-open')).toBeVisible();
+  await expect(debbie.locator('#family-status')).toBeHidden();
   await expect(passNames(debbie)).toHaveText(['Car']);
 
   // Deleting a pass is this phone's business again.
@@ -730,13 +732,13 @@ test('a second tab on the same phone follows the first', async ({ page: one, con
   const two = await context.newPage();
   await two.goto('./');
   await expect(passNames(two)).toHaveText(['Car']);
-  await expect(two.locator('#family-open')).toBeVisible();
+  await expect(two.locator('#family-status')).toBeHidden();
 
   // Started in one tab, the family shows in the other.
   await startFamily(one);
   await closeFamily(one);
   await expect(two.locator('#family-status')).toContainText('Family ·');
-  await expect(two.locator('#family-open')).toBeHidden();
+  await expect(two.locator('#family-status')).toBeVisible();
 
   // A ride in one tab shows in the other, and either tab can sync.
   await one.locator('.pass-card').click();
@@ -751,7 +753,7 @@ test('a second tab on the same phone follows the first', async ({ page: one, con
   await two.click('#family-leave');
   await two.click('#confirm-yes');
   await expect(two.locator('#family-none')).toBeVisible();
-  await expect(one.locator('#family-open')).toBeVisible();
+  await expect(one.locator('#family-status')).toBeHidden();
   await expect(one.locator('#family-status')).toBeHidden();
   expect(await storedPasses(one)).toHaveLength(1);
   check();
@@ -800,13 +802,13 @@ test('a tour of the app breaks no Content-Security-Policy rule and logs no error
   await page.click('#scan-close');
   await page.click('#sync-dialog button:has-text("Done")');
 
-  // Settings, and from there the Family dialog and everything it opens.
+  // Settings, and from there the Family page and everything it opens.
   await page.click('#settings-open');
   await expect(page.locator('#about-link')).toHaveAttribute('href', '/');
   await expect(page.locator('#about-link')).toHaveText('About Family Passes');
   await page.click('#settings-family');
   await expect(page.locator('#settings-dialog')).toBeHidden();
-  await expect(page.locator('#family-dialog')).toBeVisible();
+  await expect(page.locator('#view-family')).toBeVisible();
   await page.click('#family-join');
   await page.click('#join-scan');
   await expect(page.locator('#scan-status')).toContainText('isn’t a Family Passes code', { timeout: 15_000 });
@@ -852,6 +854,6 @@ test('the landing page opens the app, and passes a family link on to it', async 
   await expect(page.locator('#join-confirm')).toBeVisible();
   await expect(page.locator('#join-confirm')).toContainText('Join this family?');
   await page.click('#join-no');
-  await expect(page.locator('#family-open')).toBeVisible();
+  await expect(page.locator('#family-status')).toBeHidden();
   check();
 });

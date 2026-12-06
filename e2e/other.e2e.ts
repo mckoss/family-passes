@@ -239,7 +239,7 @@ test('in a family, the photo and notes of a pass reach the other phone, and the 
   expect(held.head).not.toEqual([0xff, 0xd8, 0xff]);
   expect(held.list.limit).toBe(25 * 1024 * 1024);
 
-  // The Family dialog says how much of the family's room is used.
+  // The Family page says how much of the family's room is used.
   await debbie.click('#back');
   await openFamily(debbie);
   await expect(debbie.locator('#family-storage')).toHaveText(/^Storage: \d+(\.\d)? MB of 25 MB used/);

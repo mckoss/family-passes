@@ -48,10 +48,6 @@
           <button type="button" class="btn primary" id="empty-add">Add a pass</button>
         </div>
         <div class="home-links">
-          <button type="button" class="btn" id="family-open">Family</button>
-          <p class="hint" id="family-hint">Link your family’s phones, so everyone sees the same passes and rides left.</p>
-          <a class="btn" id="history-open" href="#/history">History</a>
-          <p class="hint">Who is in the family, and what each person has done with the passes.</p>
           <button type="button" class="btn" id="sync-open">Sync with another phone</button>
           <p class="hint">Copy passes and their ride history straight from one phone to another with a QR code. No connection needed.</p>
           <a class="btn" id="buy-link" target="_blank" rel="noopener">Buy or reload a pass at WSF</a>
@@ -141,12 +137,86 @@
           <p class="hint" id="activity-note">A pass that was deleted takes its history with it, so it isn’t listed here.</p>
         </section>
       </section>
+
+      <section id="view-family" aria-labelledby="family-title" hidden>
+        <h1 class="page-title" id="family-title">Family</h1>
+
+        <div class="family-notice" id="family-removed-note" hidden>
+          <p>This phone was removed from the family. Your passes are still on this phone.</p>
+          <button type="button" class="btn compact removed-ok">OK</button>
+        </div>
+
+        <div id="family-none" hidden>
+          <p>A family keeps everyone’s phone showing the same passes, rides left and history. Each phone keeps its own copy, so it needs a connection only to catch up.</p>
+          <p class="hint">What is shared is encrypted on your phones; the server can’t read it.</p>
+          <a class="text-link" href="/#privacy" target="_blank" rel="noopener">How it stays private</a>
+          <div class="settings-row">
+            <button type="button" class="btn primary" id="family-start">Invite your family members</button>
+            <button type="button" class="btn" id="family-join">Join a family</button>
+          </div>
+          <p class="import-status warn" id="family-none-status" role="status" hidden></p>
+        </div>
+
+        <div id="family-active" hidden>
+          <p class="family-sync" id="family-sync-text"></p>
+          <div class="settings-row family-top">
+            <button type="button" class="btn primary" id="family-invite">Invite a family member</button>
+            <button type="button" class="btn" id="family-sync-now">Sync now</button>
+          </div>
+          <p class="import-status warn" id="family-invite-status" role="status" hidden></p>
+
+          <h2 id="phones-heading">Linked phones</h2>
+          <ul class="phone-list" id="family-phones" aria-labelledby="phones-heading"></ul>
+          <p class="hint" id="family-phones-loading" hidden>Loading…</p>
+          <div class="inline-error" id="family-phones-error" hidden>
+            <p id="family-phones-error-text"></p>
+            <button type="button" class="btn compact" id="family-phones-retry">Try again</button>
+          </div>
+
+          <h2>Recovery code</h2>
+          <p class="hint">The way back in if you lose or replace your only phone. Anyone who has it can join your family.</p>
+          <p class="recovery-state" id="family-recovery-state"></p>
+          <div class="inline-error" id="family-recovery-error" hidden>
+            <p id="family-recovery-error-text"></p>
+            <button type="button" class="btn compact" id="family-recovery-retry">Try again</button>
+          </div>
+          <div class="settings-row">
+            <button type="button" class="btn" id="recovery-create" hidden>Create a recovery code</button>
+            <button type="button" class="btn" id="recovery-replace" hidden>Replace recovery code</button>
+            <button type="button" class="btn" id="recovery-cancel" hidden>Cancel recovery code</button>
+          </div>
+          <p class="import-status warn" id="family-recovery-status" role="status" hidden></p>
+
+          <p class="hint" id="family-storage" hidden></p>
+
+          <div class="settings-row family-leave">
+            <button type="button" class="btn danger" id="family-leave">Leave this family</button>
+          </div>
+        </div>
+      </section>
     </main>
 
     <footer class="app-footer">
       <span id="footer-note">Your passes stay on this device. No account, no tracking.</span>
       <span id="offline-status"></span>
     </footer>
+
+    <!-- The app's three pages. Links, so each has its own address and the Back button works. -->
+    <nav class="tabbar" id="tabbar" aria-label="Main">
+      <a href="#/" id="nav-passes">
+        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5.5" width="18" height="13" rx="2.4"/><path d="M3 10h18"/><path d="M7 14.5h4.5"/></svg>
+        <span>Passes</span>
+      </a>
+      <a href="#/history" id="nav-history">
+        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4.5V8h3.5"/><path d="M12 8v4.2l2.8 1.8"/></svg>
+        <span>History</span>
+      </a>
+      <a href="#/family" id="nav-family">
+        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M2.8 19.5a6.2 6.2 0 0 1 12.4 0"/><circle cx="17.2" cy="9.2" r="2.5"/><path d="M17.4 14.3a4.8 4.8 0 0 1 3.9 4.7"/></svg>
+        <span>Family</span>
+        <span class="visually-hidden" id="nav-family-note" hidden>needs attention</span>
+      </a>
+    </nav>
 
     <dialog id="pass-dialog" class="sheet" aria-labelledby="pass-dialog-title" closedby="none">
       <form id="pass-form" method="dialog" autocomplete="off">
@@ -361,68 +431,6 @@
           <button class="btn" value="cancel">Not now</button>
           <button class="btn primary" value="accept" autofocus>Add</button>
         </div>
-      </form>
-    </dialog>
-
-    <dialog id="family-dialog" class="sheet" aria-labelledby="family-title" closedby="any">
-      <h1 id="family-title">Family</h1>
-
-      <div class="family-notice" id="family-removed-note" hidden>
-        <p>This phone was removed from the family. Your passes are still on this phone.</p>
-        <button type="button" class="btn compact removed-ok">OK</button>
-      </div>
-
-      <div id="family-none" hidden>
-        <p>A family keeps everyone’s phone showing the same passes, rides left and history. Each phone keeps its own copy, so it needs a connection only to catch up.</p>
-        <p class="hint">What is shared is encrypted on your phones; the server can’t read it.</p>
-        <a class="text-link" href="/#privacy" target="_blank" rel="noopener">How it stays private</a>
-        <div class="settings-row">
-          <button type="button" class="btn primary" id="family-start">Invite your family members</button>
-          <button type="button" class="btn" id="family-join">Join a family</button>
-        </div>
-        <p class="import-status warn" id="family-none-status" role="status" hidden></p>
-      </div>
-
-      <div id="family-active" hidden>
-        <p class="family-sync" id="family-sync-text"></p>
-        <div class="settings-row family-top">
-          <button type="button" class="btn primary" id="family-invite">Invite a family member</button>
-          <button type="button" class="btn" id="family-sync-now">Sync now</button>
-        </div>
-        <p class="import-status warn" id="family-invite-status" role="status" hidden></p>
-
-        <h2 id="phones-heading">Linked phones</h2>
-        <ul class="phone-list" id="family-phones" aria-labelledby="phones-heading"></ul>
-        <p class="hint" id="family-phones-loading" hidden>Loading…</p>
-        <div class="inline-error" id="family-phones-error" hidden>
-          <p id="family-phones-error-text"></p>
-          <button type="button" class="btn compact" id="family-phones-retry">Try again</button>
-        </div>
-
-        <h2>Recovery code</h2>
-        <p class="hint">The way back in if you lose or replace your only phone. Anyone who has it can join your family.</p>
-        <p class="recovery-state" id="family-recovery-state"></p>
-        <div class="inline-error" id="family-recovery-error" hidden>
-          <p id="family-recovery-error-text"></p>
-          <button type="button" class="btn compact" id="family-recovery-retry">Try again</button>
-        </div>
-        <div class="settings-row">
-          <button type="button" class="btn" id="recovery-create" hidden>Create a recovery code</button>
-          <button type="button" class="btn" id="recovery-replace" hidden>Replace recovery code</button>
-          <button type="button" class="btn" id="recovery-cancel" hidden>Cancel recovery code</button>
-        </div>
-        <p class="import-status warn" id="family-recovery-status" role="status" hidden></p>
-
-        <p class="hint" id="family-storage" hidden></p>
-
-        <div class="settings-row family-leave">
-          <button type="button" class="btn danger" id="family-leave">Leave this family</button>
-        </div>
-      </div>
-
-      <form method="dialog" class="dialog-actions">
-        <span class="spacer"></span>
-        <button class="btn">Done</button>
       </form>
     </dialog>
 

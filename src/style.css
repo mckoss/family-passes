@@ -53,6 +53,8 @@ body {
 /* Anything scrolled into view (focus, a link target) stops below the sticky header, not under it. */
 html {
   scroll-padding-top: calc(max(8px, env(safe-area-inset-top)) + 60px);
+  /* The same at the other end, for the bar of pages at the bottom. */
+  scroll-padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 68px);
 }
 
 body {
@@ -273,10 +275,77 @@ main {
   flex-wrap: wrap;
   justify-content: center;
   gap: 4px 16px;
-  padding: 12px 16px max(12px, env(safe-area-inset-bottom));
+  /* The bar under it keeps clear of the bottom edge of the screen. */
+  padding: 12px 16px;
   color: var(--muted);
   font-size: 13px;
   text-align: center;
+}
+
+/* ---------- the bar of pages ---------- */
+
+/* Passes, History and Family, always in reach at the bottom of the screen. */
+.tabbar {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  display: flex;
+  justify-content: center;
+  padding: 0 max(8px, env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px) max(8px, env(safe-area-inset-left, 0px));
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.tabbar a {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  max-width: 190px;
+  min-height: 58px;
+  padding: 6px 4px;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+  touch-action: manipulation;
+}
+
+/* The icon sits in a pill, which is filled in for the page that is showing. */
+.tabbar svg {
+  box-sizing: content-box;
+  padding: 2px 16px;
+  border-radius: 999px;
+}
+
+.tabbar a[aria-current='page'] {
+  color: var(--accent);
+}
+
+.tabbar a[aria-current='page'] svg {
+  background: var(--accent-soft);
+}
+
+/* Something on the Family page wants looking at: a change is waiting, or the last sync failed. */
+.tabbar a.attention::after {
+  content: '';
+  position: absolute;
+  top: 7px;
+  left: calc(50% + 10px);
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--surface);
+  border-radius: 50%;
+  background: var(--warn-text);
+}
+
+@media (forced-colors: active) {
+  .tabbar a[aria-current='page'] {
+    text-decoration: underline;
+  }
 }
 
 /* ---------- home ---------- */
@@ -849,7 +918,8 @@ dialog p {
 
 .toast {
   position: fixed;
-  inset: auto 0 max(18px, env(safe-area-inset-bottom)) 0;
+  /* Above the bar of pages. */
+  inset: auto 0 calc(env(safe-area-inset-bottom, 0px) + 70px) 0;
   width: fit-content;
   max-width: calc(100vw - 24px);
   margin: 0 auto;
@@ -978,7 +1048,7 @@ dialog p {
 
 /* ---------- family ---------- */
 
-/* One line above the passes: how the family's sharing stands. Opens the Family dialog. */
+/* One line above the passes: how the family’s sharing stands. Leads to the Family page. */
 .family-status {
   display: flex;
   align-items: center;
@@ -1044,10 +1114,30 @@ dialog p {
   padding: 12px 14px;
 }
 
-dialog .family-sync {
+.family-sync {
   margin: 0;
   font-weight: 600;
 }
+
+/* The Family page. Its parts were laid out for a dialog once, and keep that rhythm. */
+/* (`:where` keeps these as weak as the dialog's own were, so `.hint` and the like still win.) */
+:where(#view-family) h2 {
+  margin: 20px 0 6px;
+  font-size: 16px;
+}
+
+:where(#view-family) p {
+  margin: 0 0 14px;
+}
+
+#view-family .family-sync {
+  margin: 10px 0 0;
+}
+
+#view-family .phone-list {
+  background: var(--surface);
+}
+
 
 .family-top .primary {
   flex: 1;
