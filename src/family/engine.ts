@@ -374,6 +374,15 @@ export class FamilyEngine {
     return list.map((d) => ({ ...d, name: own(names, d.id)?.name || null }));
   }
 
+  /**
+   * The names of the people whose phones this phone has heard from, as far as it knows them
+   * itself: no server is asked, so this works offline. Empty outside a family.
+   */
+  people(): string[] {
+    const names = Object.values(this.member?.deviceNames ?? {}).map((d) => d.name);
+    return [...new Set(names.filter((name) => name !== ''))];
+  }
+
   /** Remove a phone from the family. It keeps its passes and stops getting changes. Removing this phone is leaving. */
   async removeDevice(id: string): Promise<void> {
     if (id === this.membership().deviceId) return this.leave();

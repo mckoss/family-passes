@@ -50,6 +50,8 @@
         <div class="home-links">
           <button type="button" class="btn" id="family-open">Family</button>
           <p class="hint" id="family-hint">Link your family’s phones, so everyone sees the same passes and rides left.</p>
+          <a class="btn" id="history-open" href="#/history">History</a>
+          <p class="hint">Who is in the family, and what each person has done with the passes.</p>
           <button type="button" class="btn" id="sync-open">Sync with another phone</button>
           <p class="hint">Copy passes and their ride history straight from one phone to another with a QR code. No connection needed.</p>
           <a class="btn" id="buy-link" target="_blank" rel="noopener">Buy or reload a pass at WSF</a>
@@ -104,6 +106,40 @@
             <p class="hint" id="log-empty"></p>
           </section>
         </div>
+      </section>
+
+      <section id="view-history" aria-labelledby="history-title" hidden>
+        <h1 class="page-title" id="history-title">History</h1>
+
+        <section class="history" aria-labelledby="members-heading">
+          <div class="history-head">
+            <h2 id="members-heading">Family members</h2>
+            <button type="button" class="btn small" id="history-invite" hidden>Invite a family member</button>
+          </div>
+          <p class="import-status warn" id="history-invite-status" role="status" hidden></p>
+          <ul class="phone-list member-list" id="member-list" aria-labelledby="members-heading"></ul>
+          <p class="hint" id="members-note" hidden></p>
+          <div class="inline-error" id="members-error" hidden>
+            <p id="members-error-text"></p>
+            <button type="button" class="btn compact" id="members-retry">Try again</button>
+          </div>
+          <div class="settings-row">
+            <button type="button" class="btn" id="history-family">Manage family</button>
+          </div>
+        </section>
+
+        <section class="history" aria-labelledby="activity-heading">
+          <div class="history-head">
+            <h2 id="activity-heading">What everyone did</h2>
+          </div>
+          <div class="filter" id="activity-filter" role="group" aria-label="Whose history to show"></div>
+          <div class="log-card" id="activity-card">
+            <ol class="log activity" id="activity-log"></ol>
+          </div>
+          <button type="button" class="btn" id="activity-more" hidden>Show older</button>
+          <p class="hint" id="activity-empty" hidden></p>
+          <p class="hint" id="activity-note">A pass that was deleted takes its history with it, so it isn’t listed here.</p>
+        </section>
       </section>
     </main>
 

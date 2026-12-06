@@ -35,6 +35,10 @@ export interface FamilyUiDeps {
   scan: () => void;
   /** A phone-to-phone sync code was pasted where an invitation was expected. */
   receiveSync: (payload: string) => void;
+  /** The family's state or its list of phones was drawn again: whatever else shows them should follow. */
+  onChange?: () => void;
+  /** Something besides the Family dialog is showing the phones, so they are kept up to date. */
+  watchingPhones?: () => boolean;
 }
 
 export interface FamilyUi {
@@ -49,6 +53,14 @@ export interface FamilyUi {
   changed(): void;
   /** Sync now, in the background. */
   sync(): Promise<void>;
+  /** The family's phones as last loaded (null until they are), and why loading them failed, if it did. */
+  phones(): { list: FamilyDevice[] | null; error: string };
+  /** Load the family's phones again. Does nothing outside a family. */
+  loadPhones(): Promise<void>;
+  /** Ask, then remove a phone from the family. `button` is the one that was tapped. */
+  removePhone(d: FamilyDevice, button: HTMLElement): Promise<void>;
+  /** Make an invitation and show it. Trouble is written to `status`. */
+  invite(button: HTMLElement, status: HTMLElement): void;
 }
 
 /** How long a background sync may take before the screen says “syncing…”. */
@@ -186,13 +198,15 @@ export function initFamilyUi(deps: FamilyUiDeps): FamilyUi {
       phonesError = recoveryError = '';
       listedAt = null;
       if (invite) $<HTMLDialogElement>('invite-dialog').close();
+      deps.onChange?.();
       return;
     }
     // A sync may have brought a phone's name, or the news of a new phone.
-    if (dialog.open && s.lastSyncAt !== listedAt) {
+    if ((dialog.open || deps.watchingPhones?.()) && s.lastSyncAt !== listedAt) {
       listedAt = s.lastSyncAt;
       void loadPhones();
     }
+    deps.onChange?.();
   }
 
   let scheduled = false;
@@ -252,6 +266,7 @@ export function initFamilyUi(deps: FamilyUiDeps): FamilyUi {
         );
       }),
     );
+    deps.onChange?.();
   }
 
   async function loadPhones(): Promise<void> {
@@ -762,5 +777,17 @@ export function initFamilyUi(deps: FamilyUiDeps): FamilyUi {
   render();
   void sync();
 
-  return { open, offer, changed, sync: () => sync() };
+  return {
+    open,
+    offer,
+    changed,
+    sync: () => sync(),
+    phones: () => ({ list: phones, error: phonesError }),
+    loadPhones: () => {
+      listedAt = deps.engine().status().lastSyncAt;
+      return loadPhones();
+    },
+    removePhone,
+    invite: inviteFrom,
+  };
 }
