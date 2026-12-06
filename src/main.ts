@@ -1,5 +1,7 @@
 import { registerSW } from 'virtual:pwa-register';
 import './style.css';
+import { isWhole, WHOLE, type Crop } from './crop';
+import { initCropUi } from './cropui';
 import { $, copyText, dialogOpen, h, openModal, toast } from './dom';
 import { newPhotoId } from './family/crypto';
 import { FAMILY_STORAGE_KEY, FamilyEngine, parseFamilyLink } from './family/engine';
@@ -589,11 +591,19 @@ const fExpires = $<HTMLInputElement>('f-expires');
 const fOrder = $<HTMLInputElement>('f-order');
 const fNotes = $<HTMLTextAreaElement>('f-notes');
 
+/** A picture as it was chosen, and the part of it that the form's photo was made from. */
+interface PhotoSource {
+  picture: Blob;
+  crop: Crop;
+}
+
 /**
- * The photo in the form: the one the pass has (`id`), or one just chosen and not stored yet
- * (`fresh`), or neither. `url` shows whichever it is.
+ * The photo in the form: the one the pass has (`id`), or one just chosen or cropped and not stored
+ * yet (`fresh`), or neither. `url` shows whichever it is. `source` is what a fresh one was cut
+ * from, so that cropping again starts from the whole picture and not from the last cut.
  */
-let formPhoto: { id: string | null; fresh: Uint8Array | null; url: string | null } = { id: null, fresh: null, url: null };
+let formPhoto: { id: string | null; fresh: Uint8Array | null; url: string | null; source: PhotoSource | null } = { id: null, fresh: null, url: null, source: null };
+const cropUi = initCropUi();
 /** Counts photos chosen in the form: a slow one that is overtaken is dropped. */
 let photoRun = 0;
 /** True while a save is waiting for the photo to be stored, so a second tap doesn't save twice. */
@@ -663,10 +673,10 @@ function setPhotoStatus(text: string, state: 'busy' | 'ok' | 'warn' | '' = ''): 
 }
 
 /** Put a photo in the form, or take it out with nulls. A picture just chosen gets a preview of its own. */
-function setFormPhoto(id: string | null, fresh: Uint8Array | null): void {
+function setFormPhoto(id: string | null, fresh: Uint8Array | null, source: PhotoSource | null = null): void {
   if (formPhoto.fresh && formPhoto.url) URL.revokeObjectURL(formPhoto.url);
   const url = fresh ? URL.createObjectURL(new Blob([new Uint8Array(fresh)], { type: 'image/jpeg' })) : null;
-  formPhoto = { id, fresh, url };
+  formPhoto = { id, fresh, url, source };
   const preview = $<HTMLImageElement>('f-photo-preview');
   const run = photoRun;
   const show = (src: string | null) => {
@@ -680,6 +690,7 @@ function setFormPhoto(id: string | null, fresh: Uint8Array | null): void {
   if (id && !fresh) void photoUrl(id).then(show);
   const has = !!(id || fresh);
   $('f-photo-add').textContent = has ? 'Change photo' : 'Add a photo';
+  $('f-photo-crop').hidden = !has;
   $('f-photo-remove').hidden = !has;
 }
 
@@ -696,7 +707,7 @@ async function choosePhoto(file: Blob): Promise<void> {
     return;
   }
   if (run !== photoRun || !passDialog.open) return;
-  setFormPhoto(null, bytes);
+  setFormPhoto(null, bytes, { picture: file, crop: WHOLE });
   setPhotoStatus('');
   if (normalizeNumber(fNumber.value)) return;
   // A photo of a card often shows its QR code: save the typing.
@@ -705,6 +716,38 @@ async function choosePhoto(file: Blob): Promise<void> {
   if (parseFamilyLink(code) || extractPayload(code)) return; // a Family Passes code, not a pass's
   fNumber.value = code;
   if (validateNumber()) setPhotoStatus('Found a QR code in the photo and filled in the number. Check it.', 'ok');
+}
+
+/** Keep only a part of the form's photo: ask which part, then make the photo again from it. */
+async function cropPhoto(): Promise<void> {
+  const run = photoRun;
+  // What to cut from: the picture chosen a moment ago, as it came; else the pass's own photo.
+  let source = formPhoto.source;
+  if (!source) {
+    const bytes = formPhoto.fresh ?? (formPhoto.id ? await photoStore.get(formPhoto.id).catch(() => null) : null);
+    if (run !== photoRun || !passDialog.open) return;
+    if (!bytes) {
+      setPhotoStatus('The photo isn’t on this phone yet, so it can’t be cropped here.', 'warn');
+      return;
+    }
+    source = { picture: new Blob([new Uint8Array(bytes)], { type: 'image/jpeg' }), crop: WHOLE };
+  }
+  const crop = await cropUi.choose(source.picture, source.crop);
+  if (!crop || run !== photoRun || !passDialog.open) return;
+  if (isWhole(crop) && isWhole(source.crop)) return; // nothing cut away, as before
+  const mine = ++photoRun;
+  setPhotoStatus('Preparing the photo…', 'busy');
+  let bytes: Uint8Array;
+  try {
+    bytes = await shrinkPhoto(source.picture, crop);
+  } catch (err) {
+    if (mine !== photoRun || !passDialog.open) return;
+    setPhotoStatus(err instanceof PhotoError ? err.message : 'That picture couldn’t be read.', 'warn');
+    return;
+  }
+  if (mine !== photoRun || !passDialog.open) return;
+  setFormPhoto(null, bytes, { picture: source.picture, crop });
+  setPhotoStatus('');
 }
 
 function setImportStatus(text: string, state: 'busy' | 'ok' | 'warn' | '' = ''): void {
@@ -940,6 +983,7 @@ function bindPassDialog(): void {
     photoFile.value = '';
     if (f) void choosePhoto(f);
   });
+  $('f-photo-crop').addEventListener('click', () => void cropPhoto());
   $('f-photo-remove').addEventListener('click', () => {
     photoRun++;
     setFormPhoto(null, null);

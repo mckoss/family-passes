@@ -291,10 +291,11 @@
           <img class="photo-preview" id="f-photo-preview" alt="The photo chosen for this pass" hidden />
           <div class="settings-row">
             <button type="button" class="btn" id="f-photo-add" aria-describedby="f-photo-hint">Add a photo</button>
+            <button type="button" class="btn" id="f-photo-crop" hidden>Crop photo</button>
             <button type="button" class="btn" id="f-photo-remove" hidden>Remove photo</button>
           </div>
           <input type="file" id="f-photo-file" accept="image/*" hidden />
-          <span class="hint" id="f-photo-hint">A picture of the card or pass, to show when asked. It is made smaller to save space. In a family it is shared like the pass: encrypted on this phone first, so the server can’t see it.</span>
+          <span class="hint" id="f-photo-hint">A picture of the card or pass, to show when asked. You can crop it to the part that matters. It is made smaller to save space. In a family it is shared like the pass: encrypted on this phone first, so the server can’t see it.</span>
           <p class="import-status" id="f-photo-status" role="status" hidden></p>
         </div>
 
@@ -530,6 +531,31 @@
           <button type="button" class="btn primary" id="recovery-done" aria-describedby="recovery-note">I’ve saved it</button>
         </div>
       </div>
+    </dialog>
+
+    <dialog id="crop-dialog" class="crop-view" aria-labelledby="crop-title" closedby="closerequest">
+      <h1 class="visually-hidden" id="crop-title">Crop the photo</h1>
+      <div class="crop-area" id="crop-area">
+        <div class="crop-stage" id="crop-stage">
+          <img id="crop-img" alt="The photo being cropped" draggable="false" />
+          <div class="crop-shade"><div id="crop-hole"></div></div>
+          <div class="crop-frame" id="crop-frame">
+            <button type="button" class="crop-handle nw" data-corner="nw" aria-label="Top left corner. Use the arrow keys to move it." aria-describedby="crop-hint"></button>
+            <button type="button" class="crop-handle ne" data-corner="ne" aria-label="Top right corner. Use the arrow keys to move it." aria-describedby="crop-hint"></button>
+            <button type="button" class="crop-handle sw" data-corner="sw" aria-label="Bottom left corner. Use the arrow keys to move it." aria-describedby="crop-hint"></button>
+            <button type="button" class="crop-handle se" data-corner="se" aria-label="Bottom right corner. Use the arrow keys to move it." aria-describedby="crop-hint"></button>
+          </div>
+        </div>
+      </div>
+      <div class="crop-foot">
+        <p class="hint" id="crop-hint">Drag a corner to choose the part to keep, or tap the photo to bring the nearest corner there. Drag inside the frame to move it.<span class="crop-keys"> With a keyboard, the arrow keys move a corner; hold Shift for bigger steps.</span></p>
+        <div class="crop-actions">
+          <button type="button" class="btn" id="crop-cancel">Cancel</button>
+          <button type="button" class="btn" id="crop-reset">Whole photo</button>
+          <button type="button" class="btn primary" id="crop-apply" autofocus>Use this part</button>
+        </div>
+      </div>
+      <div class="visually-hidden" id="crop-live" aria-live="polite"></div>
     </dialog>
 
     <dialog id="photo-dialog" class="photo-view" aria-label="Photo of the pass" closedby="any">

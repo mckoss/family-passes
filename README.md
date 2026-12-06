@@ -32,6 +32,7 @@ This is a personal tool and is not affiliated with Washington State Ferries or W
 - **Notes and a photo, on any pass.**
   - Notes hold whatever else is worth having: the member's name, the level, where the pass is accepted.
   - A photo of the card shows on the pass and opens full screen. The app shrinks it to at most 300 KB and redraws it, which also leaves out where it was taken.
+  - "Crop photo" keeps only the part that matters: drag the corners of a frame over the photo, or tap the photo to bring the nearest corner there.
   - If the photo shows the card's QR code and the form has no number yet, the number is filled in from it.
 - **PIN lock.** Settings → "Set a PIN" (4 to 12 digits). The app then asks for the PIN each time it is opened, and after it has been out of view for more than a minute.
   - The PIN is kept on the phone as a salted hash and isn't shared with the family.
@@ -136,6 +137,7 @@ On Railway the server refuses to start without a volume, because the container's
   - the on-screen QR code decoding back to the exact pass number;
   - reading a pass from an Apple Wallet file, online and offline, and refusing files that aren't one;
   - reading a pass from a screenshot, including one with no QR code;
+  - cropping a pass's photo by dragging, by tapping and with the keyboard;
   - the name prompt, and who-and-when history;
   - a family across two and three phones (separate browser contexts): starting one, inviting and joining, rides, added and deleted passes reaching the other phones, working offline and catching up, linked phones and removal, the recovery code, and leaving;
   - two phones sharing a pass without a family, by link and by camera (a simulated one);
@@ -152,6 +154,7 @@ On Railway the server refuses to start without a volume, because the container's
 | `src/sync.ts` | The sync-code format: passes and history as compact, link-safe text |
 | `src/parsepass.ts` | Pulls the name, rides, expiration and order number out of recognized text |
 | `src/pkpass.ts` | Reads an Apple Wallet pass file (`.pkpass`): the code, name, rides, expiration and order number |
+| `src/crop.ts`, `src/cropui.ts` | Cropping a pass's photo: the frame's arithmetic, and the screen that shows it |
 | `src/zip.ts` | A minimal zip reader for those files, using the browser's own decompression |
 | `src/zipfixture.ts` | Test helper that builds wallet files; not part of the app |
 | `src/scan.ts` | Reads a QR code from an image or the camera (`BarcodeDetector`, else [jsQR](https://github.com/cozmo/jsQR)) |
