@@ -182,8 +182,8 @@ export function initFamilyUi(deps: FamilyUiDeps): FamilyUi {
     $('nav-family-note').hidden = !attention;
     $('settings-family-hint').textContent = active ? summary : 'Link your family’s phones, so everyone sees the same passes and rides left.';
     $('footer-note').textContent = active
-      ? 'Shared only with your family’s phones. No account, no tracking.'
-      : 'Your passes stay on this device. No account, no tracking.';
+      ? 'Shared only with your family’s phones. No account, no cookies.'
+      : 'Your passes stay on this device. No account, no cookies.';
     $('empty-text').textContent = active
       ? 'Add a pass from a screenshot of it, or by pasting its number. It appears on every phone in the family, and its QR code works offline.'
       : 'Add a pass from a screenshot of it, or by pasting its number. It is stored on this device and its QR code works offline. If your family already uses Family Passes, choose Family below to get their passes.';

@@ -2,7 +2,7 @@
 
 A web app for a family that shares passes. It was made for Washington State Ferries multi-ride passes, and also holds any other pass, such as a museum membership or a punch card, with notes and a photo of the card. Each phone shows a pass's QR code for the terminal scanner and keeps count of the rides left, which the pass itself doesn't show. Linked phones stay in step by themselves: a ride used on one shows on the others, with who used it.
 
-No account, no ads, no tracking. It installs to the home screen and works offline. What a family shares online is encrypted on the phones; the server cannot read it.
+No account, no ads, no cookies; just an anonymous visit count. It installs to the home screen and works offline. What a family shares online is encrypted on the phones; the server cannot read it.
 
 **Live:** https://family-passes.mckoss.com/ (the app itself is at [/app/](https://family-passes.mckoss.com/app/))
 
@@ -84,6 +84,7 @@ This app used to be WSF Pass Manager at `mckoss.com/wsf-pass-manager/`. That add
 - **Whoever has an invitation or the recovery code can join** and see the passes. Invitations expire; the recovery code works until it is replaced or cancelled.
 - **If every phone is lost and there is no recovery code, the shared data is gone.** Nobody can recover it, which is the other side of the server not being able to read it.
 - **A family nobody has used for 18 months is deleted from the server.**
+- **The site and the app keep an anonymous visit count** through the shared [mckoss.com](https://mckoss.com/) analytics script: the page, the browser's language and screen size, and the referring site. It sets no cookies. Its tag drops everything after `#` from addresses, since invite and recovery links carry the family key there, and records the title as "Family Passes", since a pass's page is titled with its name.
 
 The protocol is in [docs/family-protocol.md](docs/family-protocol.md), and the design and its limits are in [PLAN.md](PLAN.md).
 

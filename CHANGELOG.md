@@ -2,6 +2,11 @@
 
 All notable changes are listed here. The app follows [Semantic Versioning](https://semver.org/).
 
+## 1.4.1
+
+- **The site and the app keep an anonymous visit count**, using the analytics script shared by mckoss.com's sites. It records the page, the browser's language and screen size, and the referring site. It sets no cookies and never records the part of a link after `#`, which can hold the family key, or the page title, which can name a pass.
+- The privacy section of the landing page, the app's footer and the README say so, in place of "no tracking".
+
 ## 1.4.0
 
 - **A pass's photo can be cropped.** "Crop photo" under the photo opens it full screen with a frame over the part to keep.
