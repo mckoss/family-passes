@@ -45,6 +45,10 @@ This is a personal tool and is not affiliated with Washington State Ferries or W
   - A pass added on one phone appears on the others, with who added it, its notes and its photo. A pass deleted on one leaves the others.
   - A family can store 25 MB on the server, which is at least 80 photos. The Family screen shows how much is used.
   - "Linked phones" lists the family's phones and removes one, such as a lost phone.
+- **History.** One page for the whole family, opened from the list of passes.
+  - It lists the family's members, each with what they have used and their phones. From there you can invite someone, remove a phone, or open the Family screen.
+  - Under them is everything that was done, newest first: rides used, counts corrected, passes added and phones joining, each with who it was and when. Choose a person to see only their part.
+  - It is worked out from the passes on the phone, so it works offline. A pass that was deleted takes its history with it.
   - A recovery code, shown once, gets the family back in if its only phone is lost or replaced.
   - There is no login. See [Privacy](#privacy) for what the server holds.
 - **Copy passes between phones without a family.** "Sync with another phone" shows a QR code holding this phone's current passes and their ride history. It needs no connection.

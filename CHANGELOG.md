@@ -2,6 +2,14 @@
 
 All notable changes are listed here. The app follows [Semantic Versioning](https://semver.org/).
 
+## 1.2.0
+
+- **History page.** "History" on the list of passes opens one page for the whole family.
+  - **Family members:** everyone in the family, with the rides each has used and their phones. You can invite a family member, remove a phone, or open the Family screen from there.
+  - **What everyone did:** rides used, counts corrected, passes added and phones joining, newest first, each with who it was and when. Choose a person to see only their part; tap a line to open its pass.
+  - It works offline, from the passes on the phone. Without a connection the phones' details wait until there is one.
+  - A pass that was deleted takes its history with it, so it isn't listed.
+
 ## 1.1.1
 
 - The links to the source code on the landing page point to the repository's new name, `mckoss/family-passes`.

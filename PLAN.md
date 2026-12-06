@@ -134,6 +134,20 @@ What it is and isn't:
 - **It is a lock on the app's screen,** against someone who picks up the unlocked phone.
 - **It is not encryption of what the phone stores.** Encrypting with a key made from a 4-digit PIN would not help: there are only 10,000 PINs to try. Someone able to read the browser's storage directly is kept out by the phone's own lock, not this one.
 
+## Built: the History page (1.2.0)
+
+One page, `#/history`, for the family as a whole. It has two parts.
+
+- **Family members.** Everyone who has a phone in the family, and everyone named in the passes' history, with the person using this phone first. Each shows the rides they used and their phones (how each joined, when the server last heard from it). The family is managed from here: invite a family member, remove a phone, or open the Family screen for the recovery code and leaving.
+- **What everyone did.** Every ride, correction and added pass on the passes that are on the phone, and each phone joining, newest first. A row of names shows one person's part. A line about a pass leads to the pass. Fifty lines show at first, with "Show older" for more.
+
+How it is made:
+
+- **Nothing new is stored or sent.** The page is worked out from the passes' own events (`src/history.ts`) and the server's list of phones, which the Family screen already used. So it needs no change to the protocol or the server, and works offline, where the people are known from the names the phones announced and the phones' details wait for a connection.
+- **A deleted pass takes its history with it.** The history lives on the passes, and a removed pass leaves only a marker with no name on it. Keeping it would mean keeping a log beside the passes on every phone. Not done; the page says so.
+- **Names are matched as written.** Someone who changes their name appears under both, the old one without a phone.
+- **Order.** A ride's time is kept in whole seconds, so a ride is ordered by the end of its second: it is never listed as older than its own pass being added a moment before.
+
 ## Not built: more for other passes
 
 **Status:** ideas, not designed.

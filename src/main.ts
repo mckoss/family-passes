@@ -5,6 +5,8 @@ import { newPhotoId } from './family/crypto';
 import { FAMILY_STORAGE_KEY, FamilyEngine, parseFamilyLink } from './family/engine';
 import { initFamilyUi, type FamilyUi } from './familyui';
 import { formatDate, formatWhen } from './format';
+import { stepText, stepWho } from './history';
+import { initHistoryUi } from './historyui';
 import { initLockUi } from './lockui';
 import { readText } from './ocr';
 import { parsePassText, type ParsedPass } from './parsepass';
@@ -199,14 +201,19 @@ function currentPass(): Pass | null {
   return id ? (passes.find((p) => p.id === id) ?? null) : null;
 }
 
-const passHref = (p: Pass) => `#/pass/${encodeURIComponent(p.id)}`;
+const passHref = (p: Pick<Pass, 'id'>) => `#/pass/${encodeURIComponent(p.id)}`;
+
+const HISTORY_HASH = '#/history';
+const onHistory = (): boolean => location.hash === HISTORY_HASH;
 
 function go(hash: string): void {
-  if (location.hash === hash || (hash === '#/' && !routeId())) render();
+  if (location.hash === hash || (hash === '#/' && !routeId() && !onHistory())) render();
   else location.hash = hash;
 }
 
 let shownId: string | null = null;
+/** The History page was the one drawn last. */
+let historyShown = false;
 
 function render(): void {
   if (pinLock.locked()) {
@@ -217,15 +224,22 @@ function render(): void {
     return;
   }
   const p = currentPass();
+  const hist = !p && onHistory();
   if (p?.id !== shownId) riders = 1;
   shownId = p?.id ?? null;
-  $('view-home').hidden = !!p;
+  $('view-home').hidden = !!p || hist;
   $('view-pass').hidden = !p;
-  $('back').hidden = !p;
-  $('add-open').hidden = !!p;
-  document.title = p ? `${p.name} · Family Passes` : 'Family Passes';
+  $('view-history').hidden = !hist;
+  $('back').hidden = !p && !hist;
+  $('add-open').hidden = !!p || hist;
+  document.title = p ? `${p.name} · Family Passes` : hist ? 'History · Family Passes' : 'Family Passes';
+  const opened = hist && !historyShown;
+  historyShown = hist;
   if (p) renderPass(p);
-  else renderHome();
+  else if (hist) {
+    if (opened) historyUi.opened();
+    historyUi.render();
+  } else renderHome();
   void syncWakeLock();
 }
 
@@ -282,17 +296,13 @@ function renderHome(): void {
 
 // ---------- pass view ----------
 
-function stepItem({ event: e, before }: Step, kind: PassKind): HTMLElement {
-  let text: string;
-  if (e.type === 'use') text = kind === 'other' ? `recorded ${countText(kind, e.n)}` : `used ${rides(e.n)}`;
-  else if (!e.by) text = `Earlier history not transferred: ${countText(kind, e.n)} left`;
-  else text = e.undone || before === e.n ? `set the count to ${e.n}` : `set the count to ${e.n} (was ${before})`;
-  if (e.undone) text += ' · undone';
-  const who = e.by || (e.type === 'use' ? 'Someone' : '');
+function stepItem(step: Step, kind: PassKind): HTMLElement {
+  const e = step.event;
+  const who = stepWho(e);
   return h(
     'li',
     { class: e.undone ? 'undone' : undefined },
-    h('span', {}, ...(who ? [h('span', { class: 'who', text: who }), ' '] : []), text),
+    h('span', {}, ...(who ? [h('span', { class: 'who', text: who }), ' '] : []), stepText(step, kind)),
     h('time', { datetime: new Date(e.at).toISOString(), text: formatWhen(e.at) }),
   );
 }
@@ -1410,6 +1420,13 @@ const pinLock = initLockUi({
   silence: () => void engineCount++,
   appUrl: familyAppUrl,
 });
+const historyUi = initHistoryUi({
+  passes: () => passes,
+  user: () => settings.user,
+  engine: () => engine,
+  family: () => family,
+  passHref: (id) => passHref({ id }),
+});
 bindPassView();
 bindPhotoView();
 bindPassDialog();
@@ -1423,6 +1440,11 @@ family = initFamilyUi({
   whenClear,
   scan: () => openScanner(),
   receiveSync: receive,
+  // The History page lists the family's phones too.
+  onChange: () => {
+    if (historyShown && !pinLock.locked()) historyUi.render();
+  },
+  watchingPhones: () => historyShown,
 });
 polyfillLightDismiss();
 window.addEventListener('hashchange', () => {

@@ -216,7 +216,7 @@ export async function openFamily(page: Page): Promise<void> {
   const dialog = page.locator('#family-dialog');
   if (await dialog.isVisible()) return;
   // Going by the address rather than by what is on screen: the view changes a moment after it.
-  if (new URL(page.url()).hash.startsWith('#/pass/')) await page.click('#back');
+  if (/^#\/(pass\/|history$)/.test(new URL(page.url()).hash)) await page.click('#back');
   // The status line when the phone is in a family, the button when it isn't.
   await page.locator('#family-status:visible, #family-open:visible').click();
   await expect(dialog).toBeVisible();

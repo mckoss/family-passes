@@ -225,6 +225,17 @@ describe('starting and joining a family', () => {
     expect(mike.merges).toBe(0); // nothing came back to change Mike's
   });
 
+  it('knows the names of the family’s people without asking the server', async () => {
+    const mike = makePhone('Mike Q', [car()]);
+    expect(mike.engine.people()).toEqual([]); // not in a family
+    const { mike: m, debbie } = await family();
+    await settle(m, debbie);
+    const before = server.log.length;
+    expect(m.engine.people().sort()).toEqual(['Deb B', 'Mike Q']);
+    expect(debbie.engine.people().sort()).toEqual(['Deb B', 'Mike Q']);
+    expect(server.log.length).toBe(before);
+  });
+
   it('carries a pass added later, on either phone, to the other', async () => {
     const { mike, debbie } = await family();
     add(debbie, truck());
