@@ -2,6 +2,10 @@
 
 All notable changes are listed here. The app follows [Semantic Versioning](https://semver.org/).
 
+## 1.1.1
+
+- The links to the source code on the landing page point to the repository's new name, `mckoss/family-passes`.
+
 ## 1.1.0
 
 - **Other passes.** Choose "Other" when adding a pass, for a membership, a punch card, a library card or anything else the family shares. It needs only a name; a number, an expiration date and a count of uses are optional. With a number it is shown as a QR code, and with a count its uses are counted down like rides.
