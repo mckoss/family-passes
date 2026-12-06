@@ -12,8 +12,7 @@ const filters = (page: Page) => page.locator('#activity-filter .filter-chip');
 const said = (page: Page) => page.locator('#activity-log .activity-main');
 
 async function openHistory(page: Page): Promise<void> {
-  if (!(await page.locator('#history-open').isVisible())) await page.click('#back');
-  await page.click('#history-open');
+  await page.click('#nav-history');
   await expect(page.locator('#view-history')).toBeVisible();
 }
 
@@ -56,7 +55,7 @@ test('on a phone that is in no family, the page lists what was done on its passe
   await expect(page.locator('#pass-name')).toHaveText('Car');
   await page.goBack();
   await expect(page.locator('#view-history')).toBeVisible();
-  await page.click('#back');
+  await page.click('#nav-passes');
   await expect(page.locator('#view-home')).toBeVisible();
   await expect(page.locator('#view-history')).toBeHidden();
 
@@ -64,7 +63,7 @@ test('on a phone that is in no family, the page lists what was done on its passe
   await openHistory(page);
   await expect(page.locator('#history-family')).toHaveText('Set up family sharing');
   await page.click('#history-family');
-  await expect(page.locator('#family-dialog')).toBeVisible();
+  await expect(page.locator('#view-family')).toBeVisible();
   await expect(page.locator('#family-start')).toBeVisible();
   check();
 });
@@ -97,8 +96,9 @@ test('in a family the page lists everyone with their phones, and each person’s
   await openHistory(mike);
   await expect(mike.locator('#history-family')).toHaveText('Manage family');
   await mike.click('#history-family');
+  await expect(mike.locator('#view-family')).toBeVisible();
   await syncNow(mike);
-  await closeFamily(mike);
+  await mike.click('#nav-history');
   await expect(mike.locator('#view-history')).toBeVisible();
 
   await expect(memberNames(mike)).toHaveText(['Mike', 'Debbie']);

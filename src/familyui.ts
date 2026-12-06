@@ -1,4 +1,4 @@
-// The family screens: the status line above the passes, the Family dialog, and the dialogs it
+// The family screens: the status line above the passes, the Family page, and the dialogs it
 // opens to invite a phone, join a family and show a recovery code. The engine (src/family) does
 // the work; this draws its state and passes the person's choices on.
 
@@ -37,13 +37,19 @@ export interface FamilyUiDeps {
   receiveSync: (payload: string) => void;
   /** The family's state or its list of phones was drawn again: whatever else shows them should follow. */
   onChange?: () => void;
-  /** Something besides the Family dialog is showing the phones, so they are kept up to date. */
-  watchingPhones?: () => boolean;
+  /** The Family page is the one on screen. */
+  showing: () => boolean;
+  /** Go to the Family page. */
+  go: () => void;
+  /** A page is showing the family's phones, so they are kept up to date. */
+  watchingPhones: () => boolean;
 }
 
 export interface FamilyUi {
-  /** Open the Family dialog. */
+  /** Go to the Family page, with its lists fetched afresh. */
   open(): void;
+  /** The Family page has just come on screen: clear what it said last time and fetch its lists. */
+  opened(): void;
   /**
    * Ask whether to join the family that scanned or pasted `text` is an invitation to. False if the
    * text isn't a family link or code. With `wait`, the question is held until no dialog is open.
@@ -131,7 +137,6 @@ async function share(data: ShareData): Promise<'shared' | 'cancelled' | 'failed'
 const canShare = typeof navigator.share === 'function';
 
 export function initFamilyUi(deps: FamilyUiDeps): FamilyUi {
-  const dialog = $<HTMLDialogElement>('family-dialog');
 
   // ---------- status ----------
 
@@ -171,7 +176,10 @@ export function initFamilyUi(deps: FamilyUiDeps): FamilyUi {
     $('family-status-text').textContent = summary;
     line.classList.toggle('warn', needsAttention(s, view));
     $('family-removed').hidden = s.state !== 'removed';
-    $('family-open').hidden = $('family-hint').hidden = active;
+    // On the Family tab, a mark when something is waiting or went wrong.
+    const attention = active && needsAttention(s, view);
+    $('nav-family').classList.toggle('attention', attention);
+    $('nav-family-note').hidden = !attention;
     $('settings-family-hint').textContent = active ? summary : 'Link your family’s phones, so everyone sees the same passes and rides left.';
     $('footer-note').textContent = active
       ? 'Shared only with your family’s phones. No account, no tracking.'
@@ -187,7 +195,7 @@ export function initFamilyUi(deps: FamilyUiDeps): FamilyUi {
       said = summary;
     }
 
-    // In the Family dialog.
+    // On the Family page.
     $('family-removed-note').hidden = s.state !== 'removed';
     $('family-none').hidden = s.state !== 'none';
     $('family-active').hidden = !active;
@@ -202,7 +210,7 @@ export function initFamilyUi(deps: FamilyUiDeps): FamilyUi {
       return;
     }
     // A sync may have brought a phone's name, or the news of a new phone.
-    if ((dialog.open || deps.watchingPhones?.()) && s.lastSyncAt !== listedAt) {
+    if (deps.watchingPhones() && s.lastSyncAt !== listedAt) {
       listedAt = s.lastSyncAt;
       void loadPhones();
     }
@@ -232,7 +240,7 @@ export function initFamilyUi(deps: FamilyUiDeps): FamilyUi {
     return done;
   }
 
-  // ---------- the Family dialog ----------
+  // ---------- the Family page ----------
 
   let phones: FamilyDevice[] | null = null;
   let phonesError = '';
@@ -350,7 +358,7 @@ export function initFamilyUi(deps: FamilyUiDeps): FamilyUi {
     }
   }
 
-  /** Fetch what the active dialog lists. The rest of it works without. */
+  /** Fetch what the page lists for a family. The rest of it works without. */
   function loadLists(): void {
     listedAt = deps.engine().status().lastSyncAt;
     void loadPhones();
@@ -358,16 +366,20 @@ export function initFamilyUi(deps: FamilyUiDeps): FamilyUi {
     void loadStorage();
   }
 
-  function open(): void {
+  function opened(): void {
     for (const id of ['family-none-status', 'family-invite-status', 'family-recovery-status']) setStatus($(id), '');
-    if (!dialog.open) openModal(dialog);
     renderPhones();
     renderRecovery();
     loadLists();
     render();
   }
 
-  $('family-open').addEventListener('click', open);
+  function open(): void {
+    // Going there fetches the lists (the app calls `opened`); already there, they are fetched again.
+    if (deps.showing()) opened();
+    else deps.go();
+  }
+
   $('family-status').addEventListener('click', open);
   $('settings-family').addEventListener('click', () => {
     $<HTMLDialogElement>('settings-dialog').close();
@@ -566,7 +578,6 @@ export function initFamilyUi(deps: FamilyUiDeps): FamilyUi {
     if (payload) {
       // A phone-to-phone sync link: not an invitation, but there is no doubt what to do with it.
       joinDialog.close();
-      dialog.close();
       deps.receiveSync(payload);
       return;
     }
@@ -771,7 +782,7 @@ export function initFamilyUi(deps: FamilyUiDeps): FamilyUi {
     if (document.visibilityState !== 'visible') return;
     void sync();
     render(); // “synced 2 minutes ago” moves on
-    if (dialog.open && phones) renderPhones();
+    if (deps.showing() && phones) renderPhones();
   }, SYNC_EVERY_MS);
 
   render();
@@ -779,6 +790,7 @@ export function initFamilyUi(deps: FamilyUiDeps): FamilyUi {
 
   return {
     open,
+    opened,
     offer,
     changed,
     sync: () => sync(),

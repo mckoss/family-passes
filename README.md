@@ -39,14 +39,15 @@ This is a personal tool and is not affiliated with Washington State Ferries or W
   - A forgotten PIN can't be recovered: "Forgot your PIN?" erases this phone's copy of the passes, and the phone joins the family again.
   - It is a lock on the app's screen, not encryption of what the phone stores.
 - **Your name.** The app asks once who uses this phone ("Mike", "Debbie") and saves that name with each ride.
+- **Three pages.** A bar at the bottom of the screen leads to Passes, History and Family. Each is a page with its own address, so the browser's Back button moves between them.
 - **A family.** "Family" → "Invite your family members" on one phone, which turns sharing on and shows the first invitation; "Invite a family member" for each further phone.
   - An invitation is a QR code or a link. It works once, for 24 hours.
   - From then on passes, rides left and the history are the same on every phone, and catch up whenever a phone is online. A ride used with no signal is sent later.
   - A pass added on one phone appears on the others, with who added it, its notes and its photo. A pass deleted on one leaves the others.
-  - A family can store 25 MB on the server, which is at least 80 photos. The Family screen shows how much is used.
+  - A family can store 25 MB on the server, which is at least 80 photos. The Family page shows how much is used.
   - "Linked phones" lists the family's phones and removes one, such as a lost phone.
-- **History.** One page for the whole family, opened from the list of passes.
-  - It lists the family's members, each with what they have used and their phones. From there you can invite someone, remove a phone, or open the Family screen.
+- **History.** One page for the whole family.
+  - It lists the family's members, each with what they have used and their phones. From there you can invite someone, remove a phone, or go to the Family page.
   - Under them is everything that was done, newest first: rides used, counts corrected, passes added and phones joining, each with who it was and when. Choose a person to see only their part.
   - It is worked out from the passes on the phone, so it works offline. A pass that was deleted takes its history with it.
   - A recovery code, shown once, gets the family back in if its only phone is lost or replaced.

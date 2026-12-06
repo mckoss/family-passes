@@ -78,7 +78,7 @@ describe('the status line on the list of passes', () => {
   });
 });
 
-describe('the status line in the Family dialog', () => {
+describe('the status line on the Family page', () => {
   it('says when the last sync was', () => {
     expect(statusDetail(status(), view())).toBe('Up to date · synced 2 minutes ago');
     expect(statusDetail(status({ lastSyncAt: NOW }), view())).toBe('Up to date · synced just now');

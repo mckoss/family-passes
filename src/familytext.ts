@@ -39,7 +39,7 @@ export function statusSummary(s: FamilyStatus, view: StatusView): string {
   return s.lastSyncAt === null && !s.syncing ? 'not synced yet' : 'up to date';
 }
 
-/** The status line in the Family dialog, with when the last sync went through. */
+/** The status line on the Family page, with when the last sync went through. */
 export function statusDetail(s: FamilyStatus, view: StatusView): string {
   if (s.syncing && view.showSyncing) return 'Syncing…';
   const last = s.lastSyncAt === null ? '' : relativeTime(s.lastSyncAt, view.now);

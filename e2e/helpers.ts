@@ -122,7 +122,8 @@ export interface NewPass {
 
 /** Add a pass through the form. Ends on the new pass's own view. */
 export async function addPass(page: Page, p: NewPass): Promise<void> {
-  if (!(await page.locator('#add-open').isVisible())) await page.click('#back');
+  // From wherever the app is: “Add pass” is on the list of passes.
+  await page.click('#nav-passes');
   await page.click('#add-open');
   await page.fill('#f-number', p.number);
   if (p.kind) await page.check(`input[name="kind"][value="${p.kind}"]`);
@@ -211,23 +212,20 @@ export async function walletFile(
 
 // ---------- family ----------
 
-/** Open the Family dialog, from wherever the app is. */
+/** Go to the Family page, from wherever the app is. */
 export async function openFamily(page: Page): Promise<void> {
-  const dialog = page.locator('#family-dialog');
-  if (await dialog.isVisible()) return;
-  // Going by the address rather than by what is on screen: the view changes a moment after it.
-  if (/^#\/(pass\/|history$)/.test(new URL(page.url()).hash)) await page.click('#back');
-  // The status line when the phone is in a family, the button when it isn't.
-  await page.locator('#family-status:visible, #family-open:visible').click();
-  await expect(dialog).toBeVisible();
+  const view = page.locator('#view-family');
+  if (!(await view.isVisible())) await page.click('#nav-family');
+  await expect(view).toBeVisible();
 }
 
+/** Leave the Family page for the list of passes. */
 export async function closeFamily(page: Page): Promise<void> {
-  await page.click('#family-dialog button:has-text("Done")');
-  await expect(page.locator('#family-dialog')).toBeHidden();
+  await page.click('#nav-passes');
+  await expect(page.locator('#view-home')).toBeVisible();
 }
 
-/** Set up family sharing on a phone that isn't in a family, and put away the first invitation it shows. Leaves the Family dialog open. */
+/** Set up family sharing on a phone that isn't in a family, and put away the first invitation it shows. Leaves the Family page showing. */
 export async function startFamily(page: Page): Promise<void> {
   await openFamily(page);
   await page.click('#family-start');
@@ -242,7 +240,7 @@ export async function startFamily(page: Page): Promise<void> {
 /**
  * Tap “Sync now” and wait for the sync to finish. It sends everything this phone has changed and
  * fetches everything the server has, so after it on one phone and then the other, the second has
- * what the first did. Leaves the Family dialog open.
+ * what the first did. Leaves the Family page showing.
  */
 export async function syncNow(page: Page): Promise<void> {
   await openFamily(page);
@@ -270,7 +268,7 @@ export async function inviteLink(page: Page): Promise<string> {
   return link!;
 }
 
-/** Open a family link, agree to join, and close the Family dialog that follows. */
+/** Open a family link, agree to join, and close the Family page that follows. */
 export async function joinWith(page: Page, link: string, toast = 'You’ve joined the family.'): Promise<void> {
   await page.goto(link);
   await expect(page.locator('#join-confirm')).toBeVisible();
