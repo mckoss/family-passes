@@ -850,6 +850,44 @@ async function importFile(file: File): Promise<void> {
   await (isPkpass(file, head) ? importPkpass(file) : importImage(file));
 }
 
+/** As much of the browser's own file picker as is used here. Not every browser has it. */
+type OpenFilePicker = (options: {
+  id: string;
+  startIn: string;
+  types: { description: string; accept: Record<string, string[]> }[];
+}) => Promise<{ getFile(): Promise<File> }[]>;
+
+/** Set once the browser's own file picker has failed, so the plain one is used from then on. */
+let walletPickerFailed = false;
+
+/**
+ * Ask for a wallet pass file. Where the browser can be told where to look, the picker opens in
+ * Downloads, which is where the file from WSF lands, and offers wallet files. Elsewhere it is the
+ * phone's ordinary file picker, asked for wallet files.
+ */
+async function chooseWalletFile(): Promise<void> {
+  const input = $<HTMLInputElement>('wallet-file');
+  const pick = (window as { showOpenFilePicker?: OpenFilePicker }).showOpenFilePicker;
+  if (!pick || walletPickerFailed) {
+    input.click();
+    return;
+  }
+  try {
+    const [handle] = await pick.call(window, {
+      id: 'wallet-pass', // the browser remembers the folder last chosen from, under this name
+      startIn: 'downloads',
+      types: [{ description: 'Wallet pass', accept: { 'application/vnd.apple.pkpass': ['.pkpass'] } }],
+    });
+    void importFile(await handle.getFile());
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') return; // closed without choosing
+    // Refused before it opened, most likely. The tap may still count for the plain picker; if it
+    // no longer does, the next tap goes straight there.
+    walletPickerFailed = true;
+    input.click();
+  }
+}
+
 function imageFrom(data: DataTransfer | null): File | null {
   for (const item of data?.items ?? []) {
     if (item.kind === 'file' && item.type.startsWith('image/')) return item.getAsFile();
@@ -861,13 +899,19 @@ function bindPassDialog(): void {
   $('add-open').addEventListener('click', () => openPassDialog(null));
   $('empty-add').addEventListener('click', () => openPassDialog(null));
 
-  const file = $<HTMLInputElement>('image-file');
-  $('image-btn').addEventListener('click', () => file.click());
-  file.addEventListener('change', () => {
-    const f = file.files?.[0];
-    file.value = '';
-    if (f) void importFile(f);
-  });
+  // Two inputs, because what an input asks for decides which picker the phone opens: pictures
+  // alone open the photo picker, anything else the file browser. Whichever one a file comes
+  // through, it is read as what it is.
+  for (const id of ['image-file', 'wallet-file']) {
+    const file = $<HTMLInputElement>(id);
+    file.addEventListener('change', () => {
+      const f = file.files?.[0];
+      file.value = '';
+      if (f) void importFile(f);
+    });
+  }
+  $('image-btn').addEventListener('click', () => $<HTMLInputElement>('image-file').click());
+  $('wallet-btn').addEventListener('click', () => void chooseWalletFile());
 
   // Pasting a screenshot anywhere starts an import, opening the add form if needed.
   document.addEventListener('paste', (e) => {

@@ -226,9 +226,14 @@
         </div>
 
         <div class="import" id="import">
-          <button type="button" class="btn" id="image-btn">Read from a file…</button>
-          <input type="file" id="image-file" accept="image/*,.pkpass,application/vnd.apple.pkpass,application/zip,application/octet-stream" hidden />
-          <p class="hint">For a ferry pass, choose the file from WSF’s “Add to Apple Wallet” download, or choose or paste a screenshot of the pass. The number, name, rides and expiration date are filled in for you to check. Any other pass can be typed in below.</p>
+          <div class="import-actions">
+            <button type="button" class="btn" id="image-btn">Choose a screenshot…</button>
+            <button type="button" class="btn" id="wallet-btn">Choose a wallet file…</button>
+          </div>
+          <!-- Asking for pictures alone is what opens the phone's photo picker, not its file browser. -->
+          <input type="file" id="image-file" accept="image/*" hidden />
+          <input type="file" id="wallet-file" accept=".pkpass,application/vnd.apple.pkpass" hidden />
+          <p class="hint">For a ferry pass, choose a screenshot of the pass from your photos (or paste one), or choose the file from WSF’s “Add to Apple Wallet” download. Its name ends in .pkpass and it is usually in Downloads. The number, name, rides and expiration date are filled in for you to check. Any other pass can be typed in below.</p>
           <p class="import-status" id="import-status" role="status" hidden></p>
         </div>
 

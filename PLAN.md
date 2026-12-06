@@ -80,9 +80,9 @@ One small Node service with no dependencies (`server/`), on Railway, storing SQL
 - **A family's list of events only grows.** The cap is 20,000 events per family, which is years of use; compacting it is not built.
 - **Linking needs a connection** on both phones. The phone-to-phone code keeps working offline and copies passes without linking.
 
-### Bringing in passes from the old address
+### The old address (retired)
 
-The old app at `mckoss.com/wsf-pass-manager/` and this one are separate sites to a browser, with separate storage. The way across is the backup file: save a backup in the old app, restore it in this one. Restored passes join the family like any others, and restoring the same file on two phones changes nothing the second time, because passes match on their number and rides on their time and name. Passes from before 0.4.0 have no "added by", so their history starts with "Pass added".
+The old app at `mckoss.com/wsf-pass-manager/` stopped opening when the repository was renamed, and is retired. It and this app were separate sites to a browser, with separate storage, so nothing saved there can be read from here. A backup file saved from the old app before then can still be restored in this one. Restored passes join the family like any others, and restoring the same file on two phones changes nothing the second time, because passes match on their number and rides on their time and name. Passes from before 0.4.0 have no "added by", so their history starts with "Pass added".
 
 ### Considered and set aside
 
