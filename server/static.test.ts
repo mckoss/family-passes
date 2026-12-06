@@ -144,11 +144,11 @@ describe('pages', () => {
     // What the app needs: WebAssembly in a worker for OCR, camera streams, blob and data images.
     for (const directive of [
       "default-src 'self'",
-      "script-src 'self' 'wasm-unsafe-eval'",
+      "script-src 'self' 'wasm-unsafe-eval' https://mckoss.com https://stats.mckoss.com",
       "worker-src 'self' blob:",
       "img-src 'self' data: blob:",
       "style-src 'self' 'unsafe-inline'",
-      "connect-src 'self'",
+      "connect-src 'self' https://stats.mckoss.com",
       "media-src 'self' blob:",
       "frame-ancestors 'none'",
       "base-uri 'none'",

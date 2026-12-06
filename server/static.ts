@@ -33,14 +33,16 @@ const COMPRESSIBLE = new Set(['.html', '.js', '.mjs', '.css', '.json', '.map', '
  * What the landing page and the app need and no more. The OCR engine runs WebAssembly in a worker,
  * and the scanner shows camera streams and blob/data images. Scripts must be files: an inline
  * <script> in either page would be blocked.
+ * mckoss.com serves the shared analytics loader (mk.js), which loads the Umami tracker from
+ * stats.mckoss.com and sends the visit count there.
  */
 export const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
-  "script-src 'self' 'wasm-unsafe-eval'",
+  "script-src 'self' 'wasm-unsafe-eval' https://mckoss.com https://stats.mckoss.com",
   "worker-src 'self' blob:",
   "img-src 'self' data: blob:",
   "style-src 'self' 'unsafe-inline'",
-  "connect-src 'self'",
+  "connect-src 'self' https://stats.mckoss.com",
   "media-src 'self' blob:",
   "frame-ancestors 'none'",
   "base-uri 'none'",

@@ -12,6 +12,8 @@
     <meta name="apple-mobile-web-app-title" content="Family Passes" />
     <!-- With a PIN set, keeps the app undrawn until the lock screen is up (see the file). -->
     <script src="/lock-boot.js"></script>
+    <!-- Anonymous visit count. Never the part of the address after #, which can hold the family key, or the title, which can name a pass. -->
+    <script defer src="https://mckoss.com/js/mk.js" data-exclude-hash data-title="Family Passes"></script>
   </head>
   <body>
     <header class="app-header">
@@ -197,7 +199,7 @@
     </main>
 
     <footer class="app-footer">
-      <span id="footer-note">Your passes stay on this device. No account, no tracking.</span>
+      <span id="footer-note">Your passes stay on this device. No account, no cookies.</span>
       <span id="offline-status"></span>
     </footer>
 
