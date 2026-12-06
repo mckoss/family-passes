@@ -2,6 +2,13 @@
 
 All notable changes are listed here. The app follows [Semantic Versioning](https://semver.org/).
 
+## 1.4.0
+
+- **A pass's photo can be cropped.** "Crop photo" under the photo opens it full screen with a frame over the part to keep.
+  - Drag a corner, drag inside the frame to move it, or tap the photo to bring the nearest corner there. With a keyboard, the arrow keys move a corner.
+  - A photo just chosen is cut from the picture as it came, so the part kept is as sharp as it can be, and cropping again can bring back what was cut away.
+  - The photo of a pass that is already saved can be cropped too. In a family the cropped photo replaces the old one on every phone.
+
 ## 1.3.1
 
 - **Adding a pass from a screenshot or a wallet file takes fewer steps.** "Read from a file" is now two buttons.

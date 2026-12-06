@@ -110,6 +110,7 @@ One real pass was checked: a children's museum membership. Its QR code holds onl
 Any pass can have one photo, for venues that want to see the card, and for cards whose code the app can't draw.
 
 - **Made small on the phone.** The picture is scaled to at most 1600 pixels a side and saved as a JPEG of at most 300 KB, stepping the size and quality down until it fits. Redrawing it also drops what the camera wrote into the file, such as the place.
+- **Cropped on the phone (1.4.0).** A frame over the photo marks the part to keep. A photo just chosen is cut from the picture as it came and then shrunk, so the kept part gets all the detail the size limit allows. A saved pass's photo is cut from the stored one and saved under a new ID, like any changed photo.
 - **Kept apart from the passes.** Passes live in the browser's small key-value storage; photos live in IndexedDB. A pass names its photo by a random ID.
 - **Shared encrypted.** In a family the photo is encrypted with the family's content key, bound to its ID and the family, and stored on the server as one blob. Phones fetch the photos they lack. The details are in [docs/family-protocol.md](docs/family-protocol.md).
 - **25 MB per family** on the server, for its history and photos together, which is at least 80 photos. The app says when the family is full; the pass is still shared, and the photo follows once there is room.

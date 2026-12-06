@@ -2,6 +2,7 @@
 // IndexedDB, because the storage the passes live in is far too small for pictures. A photo is
 // always a JPEG that this app made itself (see `shrinkPhoto`), so nothing here handles other types.
 
+import { cropPixels, WHOLE, type Crop } from './crop';
 import type { Pass } from './passes';
 
 const DB_NAME = 'family-passes';
@@ -152,23 +153,24 @@ async function decode(file: Blob): Promise<ImageBitmap> {
 }
 
 /**
- * Turn a chosen picture into the JPEG that is kept: scaled down and compressed until it is at most
- * `MAX_PHOTO_BYTES`. Drawing it afresh also leaves out whatever the camera wrote into the file,
- * such as where the picture was taken.
+ * Turn a chosen picture, or the part of it in `crop`, into the JPEG that is kept: scaled down and
+ * compressed until it is at most `MAX_PHOTO_BYTES`. Drawing it afresh also leaves out whatever the
+ * camera wrote into the file, such as where the picture was taken.
  */
-export async function shrinkPhoto(file: Blob): Promise<Uint8Array> {
+export async function shrinkPhoto(file: Blob, crop: Crop = WHOLE): Promise<Uint8Array> {
   const bitmap = await decode(file);
   const canvas = document.createElement('canvas');
   try {
+    const { sx, sy, sw, sh } = cropPixels(crop, bitmap.width, bitmap.height);
     for (const [side, quality] of STEPS) {
-      const scale = Math.min(1, side / Math.max(bitmap.width, bitmap.height));
-      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+      const scale = Math.min(1, side / Math.max(sw, sh));
+      canvas.width = Math.max(1, Math.round(sw * scale));
+      canvas.height = Math.max(1, Math.round(sh * scale));
       const ctx = canvas.getContext('2d')!;
       // A JPEG has no transparency: see-through parts of a screenshot become white, not black.
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      ctx.drawImage(bitmap, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
       const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
       if (blob && blob.size <= MAX_PHOTO_BYTES) return new Uint8Array(await blob.arrayBuffer());
     }
