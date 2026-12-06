@@ -10,8 +10,8 @@ This is a personal tool and is not affiliated with Washington State Ferries or W
 
 ## Features
 
-- **Add a pass from WSF's Apple Wallet file.** WSF offers each mobile pass as an "Add to Apple Wallet" download (a `.pkpass` file). Choose that file and the number, type, name, rides, expiration date and order number are filled in exactly as the file states them. It works offline and on any phone; no Apple device is needed.
-- **Or from a screenshot.** Choose or paste an image of the pass (for example its page in a wallet app):
+- **Add a pass from WSF's Apple Wallet file.** WSF offers each mobile pass as an "Add to Apple Wallet" download (a `.pkpass` file). Tap "Choose a wallet file", pick it (the picker asks for wallet files, and opens in Downloads where the browser allows), and the number, type, name, rides, expiration date and order number are filled in exactly as the file states them. It works offline and on any phone; no Apple device is needed.
+- **Or from a screenshot.** Tap "Choose a screenshot" to pick one in the phone's photo picker, or paste an image of the pass (for example its page in a wallet app):
   - the pass number is read from the QR code;
   - the name, number of rides and expiration date are read from the text.
 
@@ -70,9 +70,9 @@ This is a personal tool and is not affiliated with Washington State Ferries or W
 - **It does not buy or reload passes.** It links to the WSF store.
 - **It cannot take a pass back.** A phone that was removed from the family, or was sent a code or link, keeps the pass numbers it already has, and the number is all a terminal needs. Share only with people you'd hand the pass to.
 
-## Moving from WSF Pass Manager
+## The old address is retired
 
-The old app at `mckoss.com/wsf-pass-manager/` and this one are separate sites to a browser, so saved passes don't follow by themselves. In the old app choose Settings → save a backup. In this app choose Settings → restore that file. If the phone is in a family, the restored passes reach the other phones too.
+This app used to be WSF Pass Manager at `mckoss.com/wsf-pass-manager/`. That address no longer opens. Passes saved there were kept by the browser for that address and cannot be reached from this one, so add them again here from the wallet file or a screenshot. A backup file saved from the old app can still be restored: in this app choose Settings → restore that file. If the phone is in a family, the restored passes reach the other phones too.
 
 ## Privacy
 

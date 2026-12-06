@@ -49,7 +49,7 @@ test('an Apple Wallet file can be read offline on a phone that has never been on
   await context.setOffline(true);
   await page.reload();
   await page.click('#add-open');
-  await page.setInputFiles('#image-file', await walletFile({ number: WALK, title: 'Mu-Cl Adult Passenger 10 Ride', expires: '04/03/27' }));
+  await page.setInputFiles('#wallet-file', await walletFile({ number: WALK, title: 'Mu-Cl Adult Passenger 10 Ride', expires: '04/03/27' }));
   await expect(page.locator('#import-status')).toContainText('Read the pass from the Apple Wallet file');
   await page.click('#pass-save');
   await expect(remaining(page)).toHaveText('10 rides');

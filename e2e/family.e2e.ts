@@ -787,7 +787,7 @@ test('a tour of the app breaks no Content-Security-Policy rule and logs no error
   // A pass from an Apple Wallet file.
   await page.click('#back');
   await page.click('#add-open');
-  await page.setInputFiles('#image-file', await walletFile({ number: TRUCK, title: "Mu-Cl Vehicle U22' 20 Ride", expires: '02/20/27' }));
+  await page.setInputFiles('#wallet-file', await walletFile({ number: TRUCK, title: "Mu-Cl Vehicle U22' 20 Ride", expires: '02/20/27' }));
   await expect(page.locator('#import-status')).toContainText('Read the pass from the Apple Wallet file');
   await page.click('#pass-save');
   expect(await scanShownCode(page)).toBe(TRUCK);

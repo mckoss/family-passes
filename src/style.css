@@ -805,6 +805,16 @@ input[type='url'] {
   border-radius: 12px;
 }
 
+.import-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.import-actions .btn {
+  flex: 1 1 150px;
+}
+
 .import-status {
   margin: 0;
   padding: 8px 12px;

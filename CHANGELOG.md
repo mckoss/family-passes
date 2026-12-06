@@ -2,6 +2,15 @@
 
 All notable changes are listed here. The app follows [Semantic Versioning](https://semver.org/).
 
+## 1.3.1
+
+- **Adding a pass from a screenshot or a wallet file takes fewer steps.** "Read from a file" is now two buttons.
+  - **Choose a screenshot** opens the phone's photo picker, with the newest pictures first, where it used to open the file browser.
+  - **Choose a wallet file** asks for wallet files only, and opens in Downloads where the browser allows a starting folder.
+  - A file chosen with either button is still read as what it is.
+- The landing page says what the app keeps on the phone and what the phone's access code is used for, in place of "no cookies".
+- The README and plan say the old address, `mckoss.com/wsf-pass-manager/`, is retired.
+
 ## 1.3.0
 
 - **Family is a page of its own.** It used to open as a sheet over the list of passes. It now has its own address, like History, and the browser's Back button works with it.
