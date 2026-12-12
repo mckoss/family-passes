@@ -2,6 +2,12 @@
 
 All notable changes are listed here. The app follows [Semantic Versioning](https://semver.org/).
 
+## 1.4.3
+
+- **Undo is a small button right beside "Use"**, on the same row, in place of the line of text under it. It appears only after you use a ride or correct the count, and the Use button narrows to make room for it.
+  - It takes back exactly that change, on that pass, and leaves when you open another pass or page.
+  - On the narrowest phones it shows as an arrow (↶), so a walk-on pass's rider count, Use and Undo still fit on one row.
+
 ## 1.4.2
 
 - **Using a ride is confirmed on the pass's page, under the Use button**, instead of in a pop-up. The line reads, for example, "Used 1 ride. 19 left." with an Undo beside it.
