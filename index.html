@@ -83,13 +83,10 @@
               <button type="button" class="btn" id="count-up" aria-label="More riders">+</button>
             </div>
             <button type="button" class="btn primary big" id="use"></button>
+            <!-- Takes back the use or correction just made on this page. Shown only then; the
+                 Use button gives up the room for it. -->
+            <button type="button" class="btn use-undo" id="use-undo" aria-label="Undo" hidden><span class="undo-icon" aria-hidden="true">↶</span><span class="undo-text">Undo</span></button>
           </div>
-          <!-- What the last use or correction did, with its Undo. Its space is always kept, so
-               nothing moves when it appears. -->
-          <p class="use-status" id="use-status" role="status">
-            <span id="use-status-text"></span>
-            <button type="button" class="use-undo" id="use-status-undo" hidden>Undo</button>
-          </p>
 
           <div class="pass-actions">
             <button type="button" class="btn" id="check">Check on WSF</button>

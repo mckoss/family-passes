@@ -2,7 +2,7 @@ import { registerSW } from 'virtual:pwa-register';
 import './style.css';
 import { isWhole, WHOLE, type Crop } from './crop';
 import { initCropUi } from './cropui';
-import { $, copyText, dialogOpen, h, openModal, toast } from './dom';
+import { $, announce, copyText, dialogOpen, h, openModal, toast } from './dom';
 import { newPhotoId } from './family/crypto';
 import { FAMILY_STORAGE_KEY, FamilyEngine, parseFamilyLink } from './family/engine';
 import { initFamilyUi, type FamilyUi } from './familyui';
@@ -402,8 +402,8 @@ function renderPass(p: Pass): void {
   notice.textContent = message;
   notice.className = `notice ${e.state === 'expired' || empty ? 'bad' : 'warn'}`;
 
-  $('use-row').hidden = $('use-status').hidden = !counted;
-  renderUseStatus(p);
+  $('use-row').hidden = !counted;
+  renderUseUndo(p);
   $('check').hidden = $('check-hint').hidden = !ferry;
   $('fix-count').hidden = !counted;
   riders = Math.max(1, Math.min(riders, Math.max(1, left)));
@@ -489,40 +489,42 @@ function bindPhotoView(): void {
 }
 
 /**
- * The line under "Use": what the last use or correction on a pass did, and the event its Undo
- * takes back. It belongs to that pass's page and is cleared when the app goes to another page.
+ * The use or correction just made on a pass, which the Undo beside "Use" takes back. It belongs
+ * to that pass's page and is forgotten when the app goes to another page.
  */
-let useStatus: { passId: string; text: string; event?: RideEvent } | null = null;
+let lastChange: { passId: string; event: RideEvent } | null = null;
 
-function setUseStatus(p: Pass, text: string, event?: RideEvent): void {
-  useStatus = { passId: p.id, text, event };
+/** Record what a use or correction did: say it, and offer its Undo beside "Use". */
+function changed(p: Pass, text: string, event?: RideEvent): void {
+  lastChange = event ? { passId: p.id, event } : null;
+  announce(text);
   render();
 }
 
 /** The event `after` added to `before`. */
 const addedEvent = (before: Pass, after: Pass): RideEvent | undefined => after.events.find((e) => !before.events.includes(e));
 
-function renderUseStatus(p: Pass): void {
-  const mine = useStatus?.passId === p.id ? useStatus : null;
-  $('use-status-text').textContent = mine?.text ?? '';
+const sameEvent = (a: RideEvent, b: RideEvent) => a.at === b.at && a.by === b.by && a.type === b.type && a.n === b.n;
+
+function renderUseUndo(p: Pass): void {
+  const event = lastChange?.passId === p.id ? lastChange.event : undefined;
   // Offered only while that event is still there to take back (another phone may have undone it).
-  const event = mine?.event;
-  $('use-status-undo').hidden = !(event && p.events.some((e) => !e.undone && e.at === event.at && e.by === event.by && e.type === event.type && e.n === event.n));
+  $('use-undo').hidden = !(event && p.events.some((e) => !e.undone && sameEvent(e, event)));
 }
 
 /** "Undo last" in the history: the latest change on this pass. */
 function undo(): void {
   const p = currentPass();
   const reverted = p && undoLast(p);
-  if (reverted && replacePass(reverted)) setUseStatus(reverted, `Undone. ${countText(reverted.kind, remainingOf(reverted))} left.`);
+  if (reverted && replacePass(reverted)) changed(reverted, `Undone. ${countText(reverted.kind, remainingOf(reverted))} left.`);
 }
 
-/** The Undo under "Use": exactly the change it describes, on this pass. */
+/** The Undo beside "Use": exactly the change just made, on this pass. */
 function undoShown(): void {
   const p = currentPass();
-  const event = useStatus?.passId === p?.id ? useStatus?.event : undefined;
+  const event = lastChange?.passId === p?.id ? lastChange?.event : undefined;
   const reverted = p && event && undoEvent(p, event);
-  if (reverted && replacePass(reverted)) setUseStatus(reverted, `Undone. ${countText(reverted.kind, remainingOf(reverted))} left.`);
+  if (reverted && replacePass(reverted)) changed(reverted, `Undone. ${countText(reverted.kind, remainingOf(reverted))} left.`);
 }
 
 function bindPassView(): void {
@@ -543,11 +545,11 @@ function bindPassView(): void {
       const count = remainingOf(p) - remainingOf(used);
       riders = 1;
       const said = p.kind === 'other' ? `Recorded. ${countText(p.kind, remainingOf(used))} left.` : `Used ${rides(count)}. ${remainingOf(used)} left.`;
-      if (replacePass(used)) setUseStatus(used, said, addedEvent(p, used));
+      if (replacePass(used)) changed(used, said, addedEvent(p, used));
     }),
   );
   $('undo').addEventListener('click', undo);
-  $('use-status-undo').addEventListener('click', undoShown);
+  $('use-undo').addEventListener('click', undoShown);
 
   $('number').addEventListener('click', async () => {
     const p = currentPass();
@@ -583,7 +585,7 @@ function bindPassView(): void {
     if (value !== 'save' || !p || input.value === '') return;
     withUser(() => {
       const next = setRemaining(p, Number(input.value), new Date(), settings.user);
-      if (next !== p && replacePass(next)) setUseStatus(next, `Count set to ${countText(next.kind, remainingOf(next))} left.`, addedEvent(p, next));
+      if (next !== p && replacePass(next)) changed(next, `Count set to ${countText(next.kind, remainingOf(next))} left.`, addedEvent(p, next));
     });
   });
 
@@ -1608,8 +1610,8 @@ family = initFamilyUi({
 });
 polyfillLightDismiss();
 window.addEventListener('hashchange', () => {
-  // The line under "Use" is about the page that was showing.
-  useStatus = null;
+  // The Undo beside "Use" is for the page that was showing.
+  lastChange = null;
   // Either leaves the address on the list.
   if (!takeSyncHash()) takeFamilyHash();
   render();

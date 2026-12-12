@@ -5,46 +5,73 @@ test.beforeEach(async ({ page }) => {
   await freshApp(page);
 });
 
-test('the Undo for a ride sits under the Use button, belongs to its pass, and moves nothing', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+test('the Undo for a ride sits beside the Use button on one row, and belongs to its pass', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
   await addPass(page, { number: WALK, kind: 'passenger', name: 'Walk-ons' });
   await addPass(page, { number: CAR, name: 'Car' });
   await page.locator('#toast-close').click();
-  const status = page.locator('#use-status');
-  await expect(status).toBeVisible(); // its space is there before anything is said in it
-  const before = (await page.locator('#fix-count').boundingBox())!;
+  const undo = page.locator('#use-undo');
+  await expect(undo).toBeHidden();
+  const full = (await page.locator('#use').boundingBox())!;
 
   await page.click('#use');
-  await expect(status).toContainText('Used 1 ride. 19 left.');
+  await expect(remaining(page)).toHaveText('19 rides');
   await expect(page.locator('#toast')).toBeHidden(); // no pop-up for a ride
+  await expect(undo).toBeVisible();
   const use = (await page.locator('#use').boundingBox())!;
-  const undo = (await page.locator('#use-status-undo').boundingBox())!;
-  expect(undo.y, 'Undo should be below Use, not on it').toBeGreaterThanOrEqual(use.y + use.height);
-  expect((await page.locator('#fix-count').boundingBox())!.y, 'the buttons below should not move').toBe(before.y);
+  const box = (await undo.boundingBox())!;
+  expect(box.x, 'Undo should be to the right of Use').toBeGreaterThanOrEqual(use.x + use.width);
+  expect(box.y, 'on the same row').toBe(use.y);
+  expect(use.width, 'Use gives up the room').toBeLessThan(full.width);
+  expect(use.height, 'and stays one line tall').toBe(full.height);
 
-  // Another pass's page doesn't show it.
+  // Another pass's page doesn't offer it.
   await page.click('#nav-passes');
   await page.locator('#pass-list a', { hasText: 'Walk-ons' }).click();
   await expect(page.locator('#pass-name')).toHaveText('Walk-ons');
-  await expect(page.locator('#use-status-text')).toHaveText('');
-  await expect(page.locator('#use-status-undo')).toBeHidden();
+  await expect(undo).toBeHidden();
   await expect(remaining(page)).toHaveText('10 rides');
+
+  // A passenger pass, with its stepper, fits Use and Undo on the one row too.
+  await page.click('#count-up');
+  await page.click('#use');
+  await expect(undo).toBeVisible();
+  const walkUse = (await page.locator('#use').boundingBox())!;
+  expect((await undo.boundingBox())!.y).toBe(walkUse.y);
+  expect((await page.locator('#stepper').boundingBox())!.y).toBe(walkUse.y);
 
   // Nor does coming back to the first: it was about that visit.
   await page.click('#nav-passes');
   await page.locator('#pass-list a', { hasText: 'Car' }).click();
   await expect(remaining(page)).toHaveText('19 rides');
-  await expect(page.locator('#use-status-undo')).toBeHidden();
+  await expect(undo).toBeHidden();
 });
 
-test('Undo under the Use button takes back that ride, and a correction can be undone the same way', async ({ page }) => {
+for (const width of [320, 375]) {
+  test(`a passenger pass's stepper, Use and Undo fit on one row ${width} pixels wide`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 780 });
+    await addPass(page, { number: WALK, kind: 'passenger', name: 'Walk-ons', total: 20, remaining: 20 });
+    await page.click('#use');
+    for (let i = 0; i < 9; i++) await page.click('#count-up');
+    await expect(page.locator('#use')).toHaveText('Use 10 rides');
+    const row = (await page.locator('#use-row').boundingBox())!;
+    const use = (await page.locator('#use').boundingBox())!;
+    const undo = (await page.locator('#use-undo').boundingBox())!;
+    expect(undo.x + undo.width, 'Undo should fit inside the row').toBeLessThanOrEqual(row.x + row.width + 0.5);
+    expect(undo.y).toBe(use.y);
+    // The label fits on one line, without spilling out of the button.
+    expect(await page.locator('#use').evaluate((b) => b.scrollWidth <= b.clientWidth)).toBe(true);
+    expect(use.height).toBeLessThan(70);
+  });
+}
+
+test('Undo beside the Use button takes back that ride, then goes away', async ({ page }) => {
   await addPass(page, { number: CAR, name: 'Car' });
   await page.click('#use');
   await expect(remaining(page)).toHaveText('19 rides');
-  await page.click('#use-status-undo');
+  await page.click('#use-undo');
   await expect(remaining(page)).toHaveText('20 rides');
-  await expect(page.locator('#use-status')).toContainText('Undone. 20 rides left.');
-  await expect(page.locator('#use-status-undo')).toBeHidden();
+  await expect(page.locator('#use-undo')).toBeHidden();
   await expect(page.locator('#log li.undone')).toHaveCount(1);
 });
 
@@ -67,12 +94,11 @@ test('using a ride counts down, can be undone, and survives a reload', async ({ 
   await addPass(page, { number: CAR });
   await page.click('#use');
   await expect(remaining(page)).toHaveText('19 rides');
-  await expect(page.locator('#use-status')).toContainText('Used 1 ride. 19 left.');
   await expect(page.locator('#log li')).toHaveCount(1);
 
   await expect(page.locator('#log li')).toContainText('Mike used 1 ride');
 
-  await page.click('#use-status-undo');
+  await page.click('#use-undo');
   await expect(remaining(page)).toHaveText('20 rides');
   // An undone ride stays in the history, marked, so other phones learn of the undo too.
   await expect(page.locator('#log li')).toHaveCount(1);
