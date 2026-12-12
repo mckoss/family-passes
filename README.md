@@ -64,15 +64,15 @@ This is a personal tool and is not affiliated with Washington State Ferries or W
   - Expired passes aren't sent. A history too long for one code is spread over several.
   - A photo is too big for a code. The pass arrives without its picture, and says so.
 - **Expiration.** Passes that expire within 14 days, have expired, or are empty are flagged.
-- **Check against WSF.** "Check on WSF" copies the pass number and opens the WSF store, where you paste it to see or reload the pass. "Correct count" then sets the rides left to what WSF shows.
-- **Buy or reload.** The list links to the WSF store's multi-ride page. The link is editable in Settings in case WSF moves it.
+- **Check against WSF.** "Check on WSF" copies the pass number and opens the WSF store, where you paste it to see the pass. "Correct count" then sets the rides left to what WSF shows.
+- **Buy a pass.** The list links to the WSF store's multi-ride page. The link is editable in Settings in case WSF moves it.
 - **Backup.** Save all passes, with their photos, to a JSON file and restore it. Restoring merges the same way syncing does, and reads backups from the old WSF Pass Manager. The file is not encrypted.
 - **Offline.** A service worker caches the app after the first visit, and it can be installed. Saved passes, their QR codes and ride counting all work with no network.
 
 ### What it does not do
 
 - **It does not fetch the rides left from WSF**, and can't: WSF's store blocks automated access. The count is what the phones have recorded, so it is only as good as everyone tapping "Use a ride". See [PLAN.md](PLAN.md).
-- **It does not buy or reload passes.** It links to the WSF store.
+- **It does not buy passes.** It links to the WSF store.
 - **It cannot take a pass back.** A phone that was removed from the family, or was sent a code or link, keeps the pass numbers it already has, and the number is all a terminal needs. Share only with people you'd hand the pass to.
 
 ## The old address is retired

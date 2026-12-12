@@ -23,7 +23,7 @@ const SETTINGS_KEY = 'wsf.settings.v1';
 export const DEFAULT_WSF_URL = 'https://wave2go.wsdot.com/webstore/landingpage?cg=21&c=76';
 
 export interface Settings {
-  /** The page opened to buy, reload or check a pass. */
+  /** The page opened to buy or check a pass. */
   wsfUrl: string;
   /** Who uses this phone; recorded with each ride. Empty until they have been asked. */
   user: string;
