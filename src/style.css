@@ -928,8 +928,9 @@ dialog p {
 
 .toast {
   position: fixed;
-  /* Above the bar of pages. */
-  inset: auto 0 calc(env(safe-area-inset-bottom, 0px) + 70px) 0;
+  /* Over the header: clear of the pass's code, and away from the buttons lower down, where a toast
+     that appears over "Use 1 ride" gets pressed by a thumb that was aiming for that button. */
+  inset: calc(env(safe-area-inset-top, 0px) + 6px) 0 auto 0;
   width: fit-content;
   max-width: calc(100vw - 24px);
   margin: 0 auto;

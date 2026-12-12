@@ -5,6 +5,37 @@ test.beforeEach(async ({ page }) => {
   await freshApp(page);
 });
 
+test('the Undo for a ride leaves when you switch to another pass, and never sits on its Use button', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await addPass(page, { number: WALK, kind: 'passenger', name: 'Walk-ons' });
+  await addPass(page, { number: CAR, name: 'Car' });
+  await page.click('#use');
+  await expect(page.locator('#toast')).toContainText('Used 1 ride. 19 left.');
+
+  const toast = (await page.locator('#toast').boundingBox())!;
+  const use = (await page.locator('#use').boundingBox())!;
+  expect(toast.y + toast.height <= use.y || use.y + use.height <= toast.y, 'the toast should not cover Use').toBe(true);
+
+  await page.click('#nav-passes');
+  await page.locator('#pass-list a', { hasText: 'Walk-ons' }).click();
+  await expect(page.locator('#pass-name')).toHaveText('Walk-ons');
+  await expect(page.locator('#toast')).toBeHidden();
+  await expect(remaining(page)).toHaveText('10 rides');
+});
+
+test('the Undo in a toast takes back that ride on that pass, not the latest change', async ({ page }) => {
+  await addPass(page, { number: CAR, name: 'Car' });
+  await page.click('#use');
+  await expect(remaining(page)).toHaveText('19 rides');
+  // A plain message replaces the toast, then the user uses another ride and undoes it.
+  await page.click('#use');
+  await expect(remaining(page)).toHaveText('18 rides');
+  await page.click('#toast-action');
+  await expect(remaining(page)).toHaveText('19 rides');
+  await expect(page.locator('#toast')).toContainText('Undone. 19 rides left on “Car”.');
+  await expect(page.locator('#log li.undone')).toHaveCount(1);
+});
+
 test('a new vehicle pass shows a code that scans as its number, with 20 rides', async ({ page }) => {
   const check = failOnPageErrors(page);
   await expect(page.locator('#empty')).toBeVisible();

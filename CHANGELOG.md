@@ -2,6 +2,12 @@
 
 All notable changes are listed here. The app follows [Semantic Versioning](https://semver.org/).
 
+## 1.4.2
+
+- **The Undo after using a ride can't land on another pass.** It used to take back the latest change on whichever pass was showing when it was pressed. Now it always takes back the ride it was offered for, on that pass.
+- **The message with Undo goes away when you open another pass or page**, instead of staying up for its full eight seconds.
+- **Messages appear at the top of the screen, over the header**, instead of at the bottom, where one could appear over "Use 1 ride" just as a thumb reached for it. They stay clear of the pass's code.
+
 ## 1.4.1
 
 - **The site and the app keep an anonymous visit count**, using the analytics script shared by mckoss.com's sites. It records the page, the browser's language and screen size, and the referring site. It sets no cookies and never records the part of a link after `#`, which can hold the family key, or the page title, which can name a pass.

@@ -35,6 +35,7 @@ import {
   rides,
   setRemaining,
   sortPasses,
+  undoEvent,
   undoLast,
   useRides,
   type Pass,
@@ -491,6 +492,20 @@ function undo(): void {
   if (reverted && replacePass(reverted)) toast(`Undone. ${countText(reverted.kind, remainingOf(reverted))} left.`);
 }
 
+/**
+ * The Undo offered in a toast, for the change `after` made to the pass `before`. It takes back
+ * that change on that pass and nothing else, whatever is on screen when it is pressed and
+ * whatever has happened to the pass since.
+ */
+function undoOf(before: Pass, after: Pass): () => void {
+  const event = after.events.find((e) => !before.events.includes(e));
+  return () => {
+    const p = passes.find((x) => x.id === before.id);
+    const reverted = p && event && undoEvent(p, event);
+    if (reverted && replacePass(reverted)) toast(`Undone. ${countText(reverted.kind, remainingOf(reverted))} left on “${reverted.name}”.`);
+  };
+}
+
 function bindPassView(): void {
   $('count-down').addEventListener('click', () => {
     riders--;
@@ -509,7 +524,7 @@ function bindPassView(): void {
       const count = remainingOf(p) - remainingOf(used);
       riders = 1;
       const said = p.kind === 'other' ? `Recorded. ${countText(p.kind, remainingOf(used))} left.` : `Used ${rides(count)}. ${remainingOf(used)} left.`;
-      if (replacePass(used)) toast(said, { action: 'Undo', onAction: undo });
+      if (replacePass(used)) toast(said, { action: 'Undo', onAction: undoOf(p, used) });
     }),
   );
   $('undo').addEventListener('click', undo);
@@ -548,7 +563,7 @@ function bindPassView(): void {
     if (value !== 'save' || !p || input.value === '') return;
     withUser(() => {
       const next = setRemaining(p, Number(input.value), new Date(), settings.user);
-      if (next !== p && replacePass(next)) toast(`Count set to ${countText(next.kind, remainingOf(next))} left.`, { action: 'Undo', onAction: undo });
+      if (next !== p && replacePass(next)) toast(`Count set to ${countText(next.kind, remainingOf(next))} left.`, { action: 'Undo', onAction: undoOf(p, next) });
     });
   });
 
