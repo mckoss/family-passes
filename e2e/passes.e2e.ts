@@ -32,14 +32,6 @@ test('the Undo for a ride sits beside the Use button on one row, and belongs to 
   await expect(undo).toBeHidden();
   await expect(remaining(page)).toHaveText('10 rides');
 
-  // A passenger pass, with its stepper, fits Use and Undo on the one row too.
-  await page.click('#count-up');
-  await page.click('#use');
-  await expect(undo).toBeVisible();
-  const walkUse = (await page.locator('#use').boundingBox())!;
-  expect((await undo.boundingBox())!.y).toBe(walkUse.y);
-  expect((await page.locator('#stepper').boundingBox())!.y).toBe(walkUse.y);
-
   // Nor does coming back to the first: it was about that visit.
   await page.click('#nav-passes');
   await page.locator('#pass-list a', { hasText: 'Car' }).click();
@@ -47,23 +39,17 @@ test('the Undo for a ride sits beside the Use button on one row, and belongs to 
   await expect(undo).toBeHidden();
 });
 
-for (const width of [320, 375]) {
-  test(`a passenger pass's stepper, Use and Undo fit on one row ${width} pixels wide`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 780 });
-    await addPass(page, { number: WALK, kind: 'passenger', name: 'Walk-ons', total: 20, remaining: 20 });
-    await page.click('#use');
-    for (let i = 0; i < 9; i++) await page.click('#count-up');
-    await expect(page.locator('#use')).toHaveText('Use 10 rides');
-    const row = (await page.locator('#use-row').boundingBox())!;
-    const use = (await page.locator('#use').boundingBox())!;
-    const undo = (await page.locator('#use-undo').boundingBox())!;
-    expect(undo.x + undo.width, 'Undo should fit inside the row').toBeLessThanOrEqual(row.x + row.width + 0.5);
-    expect(undo.y).toBe(use.y);
-    // The label fits on one line, without spilling out of the button.
-    expect(await page.locator('#use').evaluate((b) => b.scrollWidth <= b.clientWidth)).toBe(true);
-    expect(use.height).toBeLessThan(70);
-  });
-}
+test('on the narrowest phone, Use and Undo fit on one row', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await addPass(page, { number: WALK, kind: 'passenger', name: 'Walk-ons' });
+  await page.click('#use');
+  const row = (await page.locator('#use-row').boundingBox())!;
+  const use = (await page.locator('#use').boundingBox())!;
+  const undo = (await page.locator('#use-undo').boundingBox())!;
+  expect(undo.x + undo.width, 'Undo should fit inside the row').toBeLessThanOrEqual(row.x + row.width + 0.5);
+  expect(undo.y).toBe(use.y);
+  expect(await page.locator('#use').evaluate((b) => b.scrollWidth <= b.clientWidth)).toBe(true);
+});
 
 test('Undo beside the Use button takes back that ride, then goes away', async ({ page }) => {
   await addPass(page, { number: CAR, name: 'Car' });
@@ -117,29 +103,66 @@ test('using a ride counts down, can be undone, and survives a reload', async ({ 
   await expect(page.locator('#log li.undone')).toHaveCount(2);
 });
 
-test('a passenger pass starts with 10 rides and uses one per rider', async ({ page }) => {
+test('a passenger pass starts with 10 rides, and Use takes one at a time', async ({ page }) => {
   await addPass(page, { number: WALK, kind: 'passenger', name: 'Walk-ons' });
   await expect(remaining(page)).toHaveText('10 rides');
-  await expect(page.locator('#stepper')).toBeVisible();
-
-  await page.click('#count-up');
-  await page.click('#count-up');
-  await expect(page.locator('#use')).toHaveText('Use 3 rides');
-  await page.click('#use');
-  await expect(remaining(page)).toHaveText('7 rides');
-  await expect(page.locator('#log li').first()).toContainText('Mike used 3 rides');
-  // The rider count goes back to one for the next sailing.
+  // No rider count to set by mistake: a family walking on taps Use once each.
+  await expect(page.locator('#count-up, #count-down, #stepper')).toHaveCount(0);
   await expect(page.locator('#use')).toHaveText('Use 1 ride');
+  for (let i = 0; i < 3; i++) await page.click('#use');
+  await expect(remaining(page)).toHaveText('7 rides');
+  await expect(page.locator('#log li')).toHaveCount(3);
+  await expect(page.locator('#log li').first()).toContainText('Mike used 1 ride');
 });
 
-test('riders can’t exceed the rides left, and an empty pass can’t be used', async ({ page }) => {
-  await addPass(page, { number: WALK, kind: 'passenger', remaining: 2 });
-  await page.click('#count-up');
-  await expect(page.locator('#count-up')).toBeDisabled();
+test('a used-up pass can be archived, is listed apart, can be checked, and can be moved back', async ({ page }) => {
+  await addPass(page, { number: WALK, kind: 'passenger', name: 'Walk-ons', remaining: 2 });
+  await addPass(page, { number: CAR, name: 'Car' });
+  await page.click('#nav-passes');
+  await page.locator('#pass-list a', { hasText: 'Walk-ons' }).click();
+  await expect(page.locator('#archive-row')).toBeHidden(); // only once it is used up
+  await page.click('#use');
   await page.click('#use');
   await expect(remaining(page)).toHaveText('0 rides');
   await expect(page.locator('#use')).toBeDisabled();
   await expect(page.locator('#notice')).toContainText('No rides left');
+  await expect(page.locator('#archive')).toHaveText('Archive pass');
+
+  await page.click('#archive');
+  await expect(page.locator('#view-home')).toBeVisible();
+  await expect(page.locator('#toast')).toContainText('Archived “Walk-ons”.');
+  await expect(page.locator('#pass-list .pass-card-name')).toHaveText(['Car']);
+  await expect(page.locator('#archived summary')).toHaveText('Archived passes (1)');
+  await expect(page.locator('#archived-list')).toBeHidden(); // folded away until opened
+  // Not offered when switching between the passes in use.
+  await page.locator('#pass-list a', { hasText: 'Car' }).click();
+  await expect(page.locator('#pass-switch')).toBeHidden();
+
+  await page.click('#nav-passes');
+  await page.click('#archived summary');
+  await page.locator('#archived-list a', { hasText: 'Walk-ons' }).click();
+  await expect(page.locator('#notice')).toContainText('Archived. If you think its count is wrong, check it on WSF');
+  await expect(page.locator('#use-row')).toBeHidden();
+  await expect(page.locator('#check')).toBeVisible();
+  await expect(page.locator('#fix-count')).toBeVisible();
+  expect(await scanShownCode(page)).toBe(WALK);
+  expect((await storedPasses(page)).find((p) => p.number === WALK)).toMatchObject({ archived: true });
+
+  // WSF says it still has rides: correct the count, and move it back.
+  await page.click('#fix-count');
+  await page.fill('#count-input', '4');
+  await page.click('#count-dialog button[value="save"]');
+  await expect(remaining(page)).toHaveText('4 rides');
+  await expect(page.locator('#archive')).toHaveText('Move back to passes');
+  await page.click('#archive');
+  await expect(page.locator('#toast')).toContainText('Moved “Walk-ons” back to your passes.');
+  await expect(page.locator('#use-row')).toBeVisible();
+  await expect(page.locator('#archive-row')).toBeHidden();
+  await page.click('#nav-passes');
+  await expect(page.locator('#pass-list .pass-card-name')).toHaveText(['Car', 'Walk-ons']);
+  await expect(page.locator('#archived')).toBeHidden();
+  await page.reload();
+  await expect(page.locator('#pass-list .pass-card-name')).toHaveText(['Car', 'Walk-ons']);
 });
 
 test('the type sets the default rides until they are changed by hand', async ({ page }) => {

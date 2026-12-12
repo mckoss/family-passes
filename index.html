@@ -44,6 +44,11 @@
           <button type="button" class="btn compact removed-ok">OK</button>
         </div>
         <ul class="pass-list" id="pass-list"></ul>
+        <details class="archived" id="archived" hidden>
+          <summary id="archived-summary"></summary>
+          <p class="hint">Passes put away once they were used up. Open one to check it on WSF, or to move it back.</p>
+          <ul class="pass-list" id="archived-list"></ul>
+        </details>
         <div class="empty-state" id="empty" hidden>
           <p class="empty-title">No passes yet</p>
           <p id="empty-text"></p>
@@ -77,15 +82,14 @@
           <p class="notice" id="notice" hidden></p>
 
           <div class="use-row" id="use-row">
-            <div class="stepper" id="stepper" role="group" aria-label="Riders">
-              <button type="button" class="btn" id="count-down" aria-label="Fewer riders">−</button>
-              <output id="count" aria-live="polite">1</output>
-              <button type="button" class="btn" id="count-up" aria-label="More riders">+</button>
-            </div>
             <button type="button" class="btn primary big" id="use"></button>
             <!-- Takes back the use or correction just made on this page. Shown only then; the
                  Use button gives up the room for it. -->
-            <button type="button" class="btn use-undo" id="use-undo" aria-label="Undo" hidden><span class="undo-icon" aria-hidden="true">↶</span><span class="undo-text">Undo</span></button>
+            <button type="button" class="btn use-undo" id="use-undo" hidden>Undo</button>
+          </div>
+          <!-- Offered once a pass has nothing left (below Use, so a second tap on Use never lands on it), and on an archived pass to move it back. -->
+          <div class="archive-row" id="archive-row" hidden>
+            <button type="button" class="btn" id="archive"></button>
           </div>
 
           <div class="pass-actions">

@@ -52,6 +52,34 @@ function watching(allow: RegExp[], also?: (context: BrowserContext) => Promise<v
   };
 }
 
+test('archiving a pass, and moving it back, reaches the other phone', async ({ page: mike, context, browser }, testInfo) => {
+  const checkMike = await failOnErrorsOrCsp(context);
+  await mikesFamily(mike);
+  const { page: debbie, check: checkDebbie } = await joined(mike, browser, testInfo, 'Debbie');
+
+  await mike.locator('.pass-card').click();
+  await mike.click('#fix-count');
+  await mike.fill('#count-input', '0');
+  await mike.click('#count-dialog button[value="save"]');
+  await mike.click('#archive');
+  await expect(mike.locator('#archived-list .pass-card-name')).toHaveText(['Car']);
+  await synced(mike);
+  await synced(debbie);
+  await expect(debbie.locator('#pass-list .pass-card')).toHaveCount(0);
+  await expect(debbie.locator('#archived-list .pass-card-name')).toHaveText(['Car']);
+
+  await debbie.click('#archived summary');
+  await debbie.locator('#archived-list .pass-card').click();
+  await debbie.click('#archive'); // Move back to passes
+  await synced(debbie);
+  await synced(mike);
+  await expect(mike.locator('#pass-list .pass-card-name')).toHaveText(['Car']);
+  await expect(mike.locator('#archived')).toBeHidden();
+
+  checkMike();
+  checkDebbie();
+});
+
 /** A phone that isn't in any family, watched for errors. `allow` lists the console errors the test causes on purpose. */
 async function phone(browser: Browser, testInfo: TestInfo, user: string | null, allow: RegExp[] = [], also?: (context: BrowserContext) => Promise<void>): Promise<Phone> {
   const { init, check } = watching(allow, also);

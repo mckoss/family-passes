@@ -32,7 +32,7 @@ import {
   normalizeNumber,
   purchaseDay,
   remainingOf,
-  rides,
+  setArchived,
   setRemaining,
   sortPasses,
   undoEvent,
@@ -92,8 +92,6 @@ function nameList(names: string[]): string {
 
 let passes: Pass[] = sortPasses(loadPasses());
 let settings = loadSettings();
-/** Riders selected on the pass view (passenger passes). */
-let riders = 1;
 
 /** Save the passes and show them. False if the browser refused the write. */
 function store(next: Pass[]): boolean {
@@ -232,7 +230,6 @@ function showPasses(): void {
   if (shownPage === 'history' || shownPage === 'family') go('#/');
 }
 
-let shownId: string | null = null;
 /** The page drawn last. Null before the first, and while the app is locked. */
 let shownPage: PageName | null = null;
 
@@ -249,8 +246,6 @@ function render(): void {
   }
   const p = currentPass();
   const page = pageNow();
-  if (p?.id !== shownId) riders = 1;
-  shownId = p?.id ?? null;
   $('view-home').hidden = page !== 'home';
   $('view-pass').hidden = page !== 'pass';
   $('view-history').hidden = page !== 'history';
@@ -297,36 +292,40 @@ function expiryLine(p: Pass, today: string): string {
   return e.state === 'soon' ? `Expires ${date}` : `Expires ${date} · ${e.days} days`;
 }
 
+function passCard(p: Pass, today: string): HTMLElement {
+  const chip = p.archived ? null : statusChip(p, today);
+  const left = remainingOf(p);
+  return h(
+    'li',
+    {},
+    h(
+      'a',
+      { class: 'pass-card', href: passHref(p) },
+      icon(p.kind),
+      h(
+        'span',
+        { class: 'pass-card-main' },
+        h('span', { class: 'pass-card-name', text: p.name }),
+        h('span', { class: 'pass-card-meta', text: `${KIND_LABEL[p.kind]} · ${expiryLine(p, today)}` }),
+        ...(chip ? [chip] : []),
+      ),
+      // A pass that isn't counted has no number to show here.
+      ...(isCounted(p)
+        ? [h('span', { class: 'pass-card-count' }, h('strong', { text: String(left) }), h('span', { text: `${countText(p.kind, left).replace(/^\d+ /, '')} left` }))]
+        : []),
+    ),
+  );
+}
+
 function renderHome(): void {
   const today = localDay(new Date());
-  const list = $('pass-list');
-  list.replaceChildren(
-    ...passes.map((p) => {
-      const chip = statusChip(p, today);
-      const left = remainingOf(p);
-      return h(
-        'li',
-        {},
-        h(
-          'a',
-          { class: 'pass-card', href: passHref(p) },
-          icon(p.kind),
-          h(
-            'span',
-            { class: 'pass-card-main' },
-            h('span', { class: 'pass-card-name', text: p.name }),
-            h('span', { class: 'pass-card-meta', text: `${KIND_LABEL[p.kind]} · ${expiryLine(p, today)}` }),
-            ...(chip ? [chip] : []),
-          ),
-          // A pass that isn't counted has no number to show here.
-          ...(isCounted(p)
-            ? [h('span', { class: 'pass-card-count' }, h('strong', { text: String(left) }), h('span', { text: `${countText(p.kind, left).replace(/^\d+ /, '')} left` }))]
-            : []),
-        ),
-      );
-    }),
-  );
-  $('empty').hidden = passes.length > 0;
+  const active = passes.filter((p) => !p.archived);
+  const archived = passes.filter((p) => p.archived);
+  $('pass-list').replaceChildren(...active.map((p) => passCard(p, today)));
+  $('archived').hidden = archived.length === 0;
+  $('archived-summary').textContent = `Archived passes (${archived.length})`;
+  $('archived-list').replaceChildren(...archived.map((p) => passCard(p, today)));
+  $('empty').hidden = active.length > 0;
   $<HTMLAnchorElement>('buy-link').href = settings.wsfUrl;
 }
 
@@ -347,10 +346,12 @@ function renderPass(p: Pass): void {
   const today = localDay(new Date());
   const left = remainingOf(p);
 
+  // The passes in use, and this one if it is archived.
+  const shown = passes.filter((x) => !x.archived || x.id === p.id);
   const nav = $('pass-switch');
-  nav.hidden = passes.length < 2;
+  nav.hidden = shown.length < 2;
   nav.replaceChildren(
-    ...passes.map((x) =>
+    ...shown.map((x) =>
       h(
         'a',
         { href: passHref(x), 'aria-current': x.id === p.id ? 'page' : undefined },
@@ -395,25 +396,28 @@ function renderPass(p: Pass): void {
   const notice = $('notice');
   const empty = counted && left === 0;
   let message = '';
-  if (e.state === 'expired') message = ferry ? 'This pass has expired. The terminal will probably reject it.' : 'This pass has expired.';
+  if (p.archived)
+    message = ferry
+      ? 'Archived. If you think its count is wrong, check it on WSF, correct the count, and move it back to your passes.'
+      : 'Archived. Move it back to your passes to use it again.';
+  else if (e.state === 'expired') message = ferry ? 'This pass has expired. The terminal will probably reject it.' : 'This pass has expired.';
   else if (empty) message = ferry ? 'No rides left on this pass. Reload it or buy a new one at WSF.' : 'No uses left on this pass.';
   else if (e.state === 'soon') message = `${expiryText(e.days!)}.${counted ? ` Unused ${ferry ? 'rides' : 'uses'} are lost after that.` : ''}`;
   notice.hidden = !message;
   notice.textContent = message;
-  notice.className = `notice ${e.state === 'expired' || empty ? 'bad' : 'warn'}`;
+  notice.className = `notice ${!p.archived && (e.state === 'expired' || empty) ? 'bad' : 'warn'}`;
 
-  $('use-row').hidden = !counted;
+  // An archived pass is put away: it is checked and corrected, not used.
+  $('use-row').hidden = !counted || !!p.archived;
+  const archive = $('archive');
+  $('archive-row').hidden = !p.archived && !empty;
+  archive.textContent = p.archived ? 'Move back to passes' : 'Archive pass';
+  archive.classList.toggle('primary', !p.archived);
   renderUseUndo(p);
   $('check').hidden = $('check-hint').hidden = !ferry;
   $('fix-count').hidden = !counted;
-  riders = Math.max(1, Math.min(riders, Math.max(1, left)));
-  $('stepper').hidden = p.kind !== 'passenger';
-  $('count').textContent = String(riders);
-  $<HTMLButtonElement>('count-down').disabled = riders <= 1;
-  $<HTMLButtonElement>('count-up').disabled = riders >= left;
   const use = $<HTMLButtonElement>('use');
-  const n = p.kind === 'passenger' ? riders : 1;
-  use.textContent = ferry ? `Use ${rides(n)}` : 'Record a use';
+  use.textContent = ferry ? 'Use 1 ride' : 'Record a use';
   use.disabled = left === 0;
 
   const log = $('log');
@@ -528,28 +532,31 @@ function undoShown(): void {
 }
 
 function bindPassView(): void {
-  $('count-down').addEventListener('click', () => {
-    riders--;
-    render();
-  });
-  $('count-up').addEventListener('click', () => {
-    riders++;
-    render();
-  });
   $('use').addEventListener('click', () =>
     withUser(() => {
       const p = currentPass();
       if (!p) return;
-      const used = useRides(p, p.kind === 'passenger' ? riders : 1, new Date(), settings.user);
+      // One at a time: a family walking on taps Use once for each of them.
+      const used = useRides(p, 1, new Date(), settings.user);
       if (used === p) return;
-      const count = remainingOf(p) - remainingOf(used);
-      riders = 1;
-      const said = p.kind === 'other' ? `Recorded. ${countText(p.kind, remainingOf(used))} left.` : `Used ${rides(count)}. ${remainingOf(used)} left.`;
+      const said = p.kind === 'other' ? `Recorded. ${countText(p.kind, remainingOf(used))} left.` : `Used 1 ride. ${remainingOf(used)} left.`;
       if (replacePass(used)) changed(used, said, addedEvent(p, used));
     }),
   );
   $('undo').addEventListener('click', undo);
   $('use-undo').addEventListener('click', undoShown);
+  $('archive').addEventListener('click', () => {
+    const p = currentPass();
+    if (!p) return;
+    const next = setArchived(p, !p.archived, new Date());
+    if (!replacePass(next)) return;
+    if (next.archived) {
+      go('#/');
+      toast(`Archived “${next.name}”. It’s under Archived passes.`);
+    } else {
+      toast(`Moved “${next.name}” back to your passes.`);
+    }
+  });
 
   $('number').addEventListener('click', async () => {
     const p = currentPass();

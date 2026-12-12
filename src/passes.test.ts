@@ -23,6 +23,7 @@ import {
   purchaseDay,
   remainingOf,
   rides,
+  setArchived,
   setRemaining,
   sortPasses,
   undoEvent,
@@ -366,6 +367,32 @@ describe('other passes', () => {
     const v = { ...make(), id: 'v', createdAt: 3 };
     const w = { ...make({ kind: 'passenger', number: '9' }), id: 'w', createdAt: 2 };
     expect(sortPasses([z, w, v]).map((p) => p.id)).toEqual(['v', 'w', 'z']);
+  });
+});
+
+describe('archiving', () => {
+  it('archives a pass and moves it back, as an edit', () => {
+    const p = make();
+    expect('archived' in p).toBe(false);
+    const put = setArchived(p, true, at(5));
+    expect(put).toMatchObject({ archived: true, editedAt: at(5).getTime() });
+    expect(setArchived(put, true, at(6))).toBe(put);
+    const back = setArchived(put, false, at(7));
+    expect('archived' in back).toBe(false);
+    expect(back.editedAt).toBe(at(7).getTime());
+  });
+
+  it('an edit keeps a pass archived', () => {
+    expect(editPass(setArchived(make(), true, at(5)), fields({ name: 'Old car' }), at(6), 'Mike').archived).toBe(true);
+  });
+
+  it('merging takes it from the copy edited last, so moving back reaches other phones too', () => {
+    const p = make();
+    const put = setArchived(p, true, at(5));
+    expect(mergePass(p, put).pass.archived).toBe(true);
+    expect(mergePass(put, p).pass.archived).toBe(true); // the older copy doesn't undo it
+    const back = setArchived(put, false, at(6));
+    expect('archived' in mergePass(put, back).pass).toBe(false);
   });
 });
 

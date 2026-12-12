@@ -106,7 +106,7 @@ function readEvent(v: unknown): RideEvent | null {
 
 function readSharedPass(v: unknown): SharedPass | null {
   if (!isObj(v)) return null;
-  const { number, kind, name, total, expires, order, createdAt, editedAt, addedBy, notes, photo } = v;
+  const { number, kind, name, total, expires, order, createdAt, editedAt, addedBy, notes, photo, archived } = v;
   if (!isText(number, MAX_NUMBER) || !number || normalizeNumber(number) !== number) return null;
   if (kind !== 'vehicle' && kind !== 'passenger' && kind !== 'other') return null;
   if (!isText(name, MAX_TEXT) || !name || name.trim() !== name || !isText(order, MAX_TEXT)) return null;
@@ -115,6 +115,7 @@ function readSharedPass(v: unknown): SharedPass | null {
   if (addedBy !== undefined && !isName(addedBy)) return null;
   if (notes !== undefined && !(typeof notes === 'string' && notes !== '' && cleanNotes(notes) === notes)) return null;
   if (photo !== undefined && !isPhotoId(photo)) return null;
+  if (archived !== undefined && archived !== true) return null;
   if (!Array.isArray(v.events)) return null;
   const events: RideEvent[] = [];
   for (const item of v.events) {
@@ -124,7 +125,7 @@ function readSharedPass(v: unknown): SharedPass | null {
   }
   if (new Set(events.map(eventKey)).size !== events.length) return null;
   events.sort(compareEvents);
-  const extras = { ...(addedBy ? { addedBy } : {}), ...(notes ? { notes } : {}), ...(photo ? { photo } : {}) };
+  const extras = { ...(addedBy ? { addedBy } : {}), ...(notes ? { notes } : {}), ...(photo ? { photo } : {}), ...(archived ? { archived: true as const } : {}) };
   return { number, kind, name, total, expires, order, createdAt, editedAt, ...extras, events };
 }
 
@@ -174,8 +175,8 @@ const EVENTS_BYTES = 5000;
 
 function shared(p: Pass, events: RideEvent[]): SharedPass {
   const addedBy = cleanUser(p.addedBy);
-  const { number, kind, name, total, expires, order, createdAt, editedAt, notes, photo } = p;
-  const extras = { ...(addedBy ? { addedBy } : {}), ...(notes ? { notes } : {}), ...(photo ? { photo } : {}) };
+  const { number, kind, name, total, expires, order, createdAt, editedAt, notes, photo, archived } = p;
+  const extras = { ...(addedBy ? { addedBy } : {}), ...(notes ? { notes } : {}), ...(photo ? { photo } : {}), ...(archived ? { archived } : {}) };
   return { number, kind, name, total, expires, order, createdAt, editedAt, ...extras, events };
 }
 

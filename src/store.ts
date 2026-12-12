@@ -90,6 +90,7 @@ export function readPass(v: unknown): Pass | null {
     ...(addedBy ? { addedBy } : {}),
     ...(notes ? { notes } : {}),
     ...(isPhotoId(v.photo) ? { photo: v.photo } : {}),
+    ...(v.archived === true ? { archived: true as const } : {}),
   };
 }
 

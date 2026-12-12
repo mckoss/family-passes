@@ -79,6 +79,11 @@ export interface Pass {
   notes?: string;
   /** The ID of the pass's photo, if it has one. */
   photo?: string;
+  /**
+   * Put away, usually once it has no rides left: listed apart from the other passes, but kept, so
+   * it can still be checked on WSF and moved back. A detail like the name, so it changes `editedAt`.
+   */
+  archived?: true;
 }
 
 /** What the add/edit form collects. `remaining` becomes a 'set' event when it differs. */
@@ -200,6 +205,13 @@ export function editPass(p: Pass, fields: PassFields, now: Date, by: string): Pa
   return left === remainingOf(next) ? next : addEvent(next, 'set', left, now, by);
 }
 
+/** Archive the pass, or move it back to the list of passes. */
+export function setArchived(p: Pass, archived: boolean, now: Date): Pass {
+  if (!!p.archived === archived) return p;
+  const { archived: _was, ...rest } = p;
+  return { ...rest, ...(archived ? { archived: true as const } : {}), editedAt: now.getTime() };
+}
+
 /** Use `count` rides. Never goes below zero; the recorded count is what was actually deducted. */
 export function useRides(p: Pass, count: number, now: Date, by: string): Pass {
   const used = clampCount(count, 0, remainingOf(p));
@@ -274,8 +286,9 @@ export function mergePass(local: Pass, incoming: Pass): { pass: Pass; changed: b
   }
   let pass: Pass = changed ? { ...local, events: sortEvents([...byKey.values()]) } : local;
   if (incoming.editedAt > local.editedAt) {
-    const { kind, name, total, expires, order, editedAt, notes, photo } = incoming;
-    pass = withExtras({ ...pass, kind, name, total, expires, order, editedAt }, notes, photo);
+    const { kind, name, total, expires, order, editedAt, notes, photo, archived } = incoming;
+    const { archived: _was, ...rest } = withExtras({ ...pass, kind, name, total, expires, order, editedAt }, notes, photo);
+    pass = { ...rest, ...(archived ? { archived } : {}) };
     changed = true;
   }
   const { createdAt, addedBy } = firstAdded(local, incoming);

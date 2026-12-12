@@ -22,9 +22,13 @@ This is a personal tool and is not affiliated with Washington State Ferries or W
   - The screen stays awake while a pass is showing.
   - With more than one pass (typically one for the car and one for extra passengers), tabs switch between them.
 - **Count rides.**
-  - A vehicle pass has a "Use 1 ride" button.
-  - A passenger pass lets you pick how many riders first.
+  - Every pass has one "Use 1 ride" button. For several people walking on, tap it once for each.
+  - Right after a use, an Undo button beside it takes that ride back.
   - Every use is listed with who recorded it and when, and can be undone.
+  - "Correct count" sets the rides left to what WSF shows; Edit changes everything else.
+- **Archive used-up passes.** A pass with no rides left offers "Archive pass".
+  - Archived passes are listed apart, folded away under the passes in use, on every phone in the family.
+  - An archived pass can still be checked on WSF and its count corrected, and it can be moved back.
 - **Other passes.** Choose "Other" in the add form for a pass that isn't a ferry pass: a membership, a punch card, a library card.
   - It needs only a name. A number, an expiration date and a count are optional.
   - With a number, the app shows it as a QR code. With a count ("Uses on the pass"), it counts uses down like rides.
