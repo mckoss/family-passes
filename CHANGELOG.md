@@ -4,9 +4,11 @@ All notable changes are listed here. The app follows [Semantic Versioning](https
 
 ## 1.4.2
 
-- **The Undo after using a ride can't land on another pass.** It used to take back the latest change on whichever pass was showing when it was pressed. Now it always takes back the ride it was offered for, on that pass.
-- **The message with Undo goes away when you open another pass or page**, instead of staying up for its full eight seconds.
-- **Messages appear at the top of the screen, over the header**, instead of at the bottom, where one could appear over "Use 1 ride" just as a thumb reached for it. They stay clear of the pass's code.
+- **Using a ride is confirmed on the pass's page, under the Use button**, instead of in a pop-up. The line reads, for example, "Used 1 ride. 19 left." with an Undo beside it.
+  - Its space is always kept, so nothing on the page moves when it appears, and it never covers the Use button.
+  - It belongs to that pass's page. Opening another pass, or any other page, clears it, so its Undo can't reach a different pass.
+  - Its Undo takes back exactly the ride it describes, and it stays until you leave the page rather than vanishing after a few seconds.
+- Correcting a count is confirmed on the same line, with its own Undo, and so is "Undo last" in the history.
 
 ## 1.4.1
 

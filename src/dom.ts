@@ -41,8 +41,6 @@ const toastHome = toastEl.parentElement!;
 const hasPopover = typeof toastEl.showPopover === 'function';
 if (!hasPopover) toastEl.removeAttribute('popover');
 let toastTimer = 0;
-/** Whether the toast on screen is about the page it was raised on, and so leaves with it. */
-let toastOfPage = false;
 
 /**
  * The modal dialog on top, if one is open. The PIN lock's screen (lockui.ts) doesn't count: nothing
@@ -63,7 +61,6 @@ function placeToast(): void {
 
 export function hideToast(): void {
   clearTimeout(toastTimer);
-  toastOfPage = false;
   if (hasPopover) {
     if (toastEl.matches(':popover-open')) toastEl.hidePopover();
   } else {
@@ -119,9 +116,6 @@ export function toast(message: string, opts: { action?: string; onAction?: () =>
   announce(opts.action ? `${message} Actions available.` : message);
   const duration = opts.duration ?? (opts.action ? 8000 : 4000);
   if (duration === Infinity) return;
-  // An action is about what was on screen when it was offered (Undo, for the pass just used), so
-  // it isn't left showing over another page. A plain message may be said on the way to a new page.
-  toastOfPage = !!opts.action;
   const expire = () => {
     // Don't pull a toast out from under someone who has moved focus onto its buttons.
     if (toastEl.contains(document.activeElement)) toastTimer = window.setTimeout(expire, 2000);
@@ -131,9 +125,6 @@ export function toast(message: string, opts: { action?: string; onAction?: () =>
 }
 
 $('toast-close').addEventListener('click', hideToast);
-window.addEventListener('hashchange', () => {
-  if (toastOfPage) hideToast();
-});
 
 /** A toast outside a modal dialog can't be reached while it is open, so one is never left behind it. */
 export function openModal(dialog: HTMLDialogElement): void {
