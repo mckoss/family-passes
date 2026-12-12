@@ -122,7 +122,7 @@ test('a punch card counts its uses down, with its code shown', async ({ page }) 
   await expect(page.locator('#log-empty')).toHaveText('No uses yet. They are listed here with who recorded them and when.');
   await expect(page.locator('#stepper')).toBeHidden();
   await page.click('#use');
-  await expect(page.locator('#toast')).toContainText('Recorded. 9 uses left.');
+  await expect(page.locator('#use-status')).toContainText('Recorded. 9 uses left.');
   await expect(remaining(page)).toHaveText('9 uses');
   await expect(page.locator('#log li')).toHaveText(/Mike recorded 1 use/);
   await page.click('#fix-count');

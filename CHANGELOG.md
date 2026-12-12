@@ -2,6 +2,14 @@
 
 All notable changes are listed here. The app follows [Semantic Versioning](https://semver.org/).
 
+## 1.4.2
+
+- **Using a ride is confirmed on the pass's page, under the Use button**, instead of in a pop-up. The line reads, for example, "Used 1 ride. 19 left." with an Undo beside it.
+  - Its space is always kept, so nothing on the page moves when it appears, and it never covers the Use button.
+  - It belongs to that pass's page. Opening another pass, or any other page, clears it, so its Undo can't reach a different pass.
+  - Its Undo takes back exactly the ride it describes, and it stays until you leave the page rather than vanishing after a few seconds.
+- Correcting a count is confirmed on the same line, with its own Undo, and so is "Undo last" in the history.
+
 ## 1.4.1
 
 - **The site and the app keep an anonymous visit count**, using the analytics script shared by mckoss.com's sites. It records the page, the browser's language and screen size, and the referring site. It sets no cookies and never records the part of a link after `#`, which can hold the family key, or the page title, which can name a pass.

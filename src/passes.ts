@@ -221,6 +221,18 @@ export function undoLast(p: Pass): Pass | null {
   return { ...p, events };
 }
 
+/**
+ * Take back one particular event, the way `undoLast` takes back the latest. Null if the pass no
+ * longer has it, or it has been taken back already.
+ */
+export function undoEvent(p: Pass, event: RideEvent): Pass | null {
+  const events = sortEvents(p.events);
+  const i = events.findLastIndex((e) => !e.undone && e.at === event.at && e.by === event.by && e.type === event.type && e.n === event.n);
+  if (i < 0) return null;
+  events[i] = { ...events[i], undone: true };
+  return { ...p, events };
+}
+
 export function canUndo(p: Pass): boolean {
   return p.events.some((e) => !e.undone);
 }

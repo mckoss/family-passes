@@ -25,6 +25,7 @@ import {
   rides,
   setRemaining,
   sortPasses,
+  undoEvent,
   undoLast,
   useRides,
   type Pass,
@@ -131,6 +132,17 @@ describe('counting rides', () => {
   it('ignores a correction to the same count', () => {
     const p = make();
     expect(setRemaining(p, 20, at(5), 'Mike')).toBe(p);
+  });
+
+  it('undoes one particular event, even after later ones', () => {
+    const mine = useRides(make(), 2, at(5), 'Mike');
+    const event = mine.events.at(-1)!;
+    const later = useRides(mine, 1, at(6), 'Debbie');
+    const back = undoEvent(later, event)!;
+    expect(remainingOf(back)).toBe(19);
+    expect(back.events.map((e) => !!e.undone)).toEqual([true, false]);
+    expect(undoEvent(back, event)).toBeNull(); // already taken back
+    expect(undoEvent(make(), event)).toBeNull(); // not on this pass
   });
 
   it('has nothing to undo on a new pass', () => {

@@ -35,10 +35,12 @@ import {
   rides,
   setRemaining,
   sortPasses,
+  undoEvent,
   undoLast,
   useRides,
   type Pass,
   type PassFields,
+  type RideEvent,
   type PassKind,
   type Step,
 } from './passes';
@@ -400,7 +402,8 @@ function renderPass(p: Pass): void {
   notice.textContent = message;
   notice.className = `notice ${e.state === 'expired' || empty ? 'bad' : 'warn'}`;
 
-  $('use-row').hidden = !counted;
+  $('use-row').hidden = $('use-status').hidden = !counted;
+  renderUseStatus(p);
   $('check').hidden = $('check-hint').hidden = !ferry;
   $('fix-count').hidden = !counted;
   riders = Math.max(1, Math.min(riders, Math.max(1, left)));
@@ -485,10 +488,41 @@ function bindPhotoView(): void {
   $('photo-full').addEventListener('click', () => dialog.close());
 }
 
+/**
+ * The line under "Use": what the last use or correction on a pass did, and the event its Undo
+ * takes back. It belongs to that pass's page and is cleared when the app goes to another page.
+ */
+let useStatus: { passId: string; text: string; event?: RideEvent } | null = null;
+
+function setUseStatus(p: Pass, text: string, event?: RideEvent): void {
+  useStatus = { passId: p.id, text, event };
+  render();
+}
+
+/** The event `after` added to `before`. */
+const addedEvent = (before: Pass, after: Pass): RideEvent | undefined => after.events.find((e) => !before.events.includes(e));
+
+function renderUseStatus(p: Pass): void {
+  const mine = useStatus?.passId === p.id ? useStatus : null;
+  $('use-status-text').textContent = mine?.text ?? '';
+  // Offered only while that event is still there to take back (another phone may have undone it).
+  const event = mine?.event;
+  $('use-status-undo').hidden = !(event && p.events.some((e) => !e.undone && e.at === event.at && e.by === event.by && e.type === event.type && e.n === event.n));
+}
+
+/** "Undo last" in the history: the latest change on this pass. */
 function undo(): void {
   const p = currentPass();
   const reverted = p && undoLast(p);
-  if (reverted && replacePass(reverted)) toast(`Undone. ${countText(reverted.kind, remainingOf(reverted))} left.`);
+  if (reverted && replacePass(reverted)) setUseStatus(reverted, `Undone. ${countText(reverted.kind, remainingOf(reverted))} left.`);
+}
+
+/** The Undo under "Use": exactly the change it describes, on this pass. */
+function undoShown(): void {
+  const p = currentPass();
+  const event = useStatus?.passId === p?.id ? useStatus?.event : undefined;
+  const reverted = p && event && undoEvent(p, event);
+  if (reverted && replacePass(reverted)) setUseStatus(reverted, `Undone. ${countText(reverted.kind, remainingOf(reverted))} left.`);
 }
 
 function bindPassView(): void {
@@ -509,10 +543,11 @@ function bindPassView(): void {
       const count = remainingOf(p) - remainingOf(used);
       riders = 1;
       const said = p.kind === 'other' ? `Recorded. ${countText(p.kind, remainingOf(used))} left.` : `Used ${rides(count)}. ${remainingOf(used)} left.`;
-      if (replacePass(used)) toast(said, { action: 'Undo', onAction: undo });
+      if (replacePass(used)) setUseStatus(used, said, addedEvent(p, used));
     }),
   );
   $('undo').addEventListener('click', undo);
+  $('use-status-undo').addEventListener('click', undoShown);
 
   $('number').addEventListener('click', async () => {
     const p = currentPass();
@@ -548,7 +583,7 @@ function bindPassView(): void {
     if (value !== 'save' || !p || input.value === '') return;
     withUser(() => {
       const next = setRemaining(p, Number(input.value), new Date(), settings.user);
-      if (next !== p && replacePass(next)) toast(`Count set to ${countText(next.kind, remainingOf(next))} left.`, { action: 'Undo', onAction: undo });
+      if (next !== p && replacePass(next)) setUseStatus(next, `Count set to ${countText(next.kind, remainingOf(next))} left.`, addedEvent(p, next));
     });
   });
 
@@ -1573,6 +1608,8 @@ family = initFamilyUi({
 });
 polyfillLightDismiss();
 window.addEventListener('hashchange', () => {
+  // The line under "Use" is about the page that was showing.
+  useStatus = null;
   // Either leaves the address on the list.
   if (!takeSyncHash()) takeFamilyHash();
   render();

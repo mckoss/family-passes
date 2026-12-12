@@ -645,6 +645,39 @@ main {
   font-variant-numeric: tabular-nums;
 }
 
+/* Under "Use 1 ride": its height is kept when empty, so the buttons below never jump. */
+.use-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  width: 100%;
+  min-height: 44px;
+  margin: 4px 0 0;
+  padding: 0;
+  color: var(--muted);
+  font-size: 15px;
+  text-align: center;
+}
+
+.use-status[hidden] {
+  display: none;
+}
+
+.use-undo {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 .pass-actions {
   display: flex;
   flex-wrap: wrap;
