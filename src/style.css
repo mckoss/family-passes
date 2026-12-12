@@ -621,30 +621,6 @@ main {
   margin-top: 14px;
 }
 
-.stepper {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 3px;
-  background: var(--surface-2);
-  border-radius: 14px;
-}
-
-.stepper .btn {
-  width: 52px;
-  min-height: 54px;
-  padding: 0;
-  font-size: 26px;
-  line-height: 1;
-}
-
-.stepper output {
-  min-width: 2ch;
-  font-size: 24px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
 /* Beside "Use": narrow, so the Use button keeps most of the row. */
 .use-undo {
   flex: none;
@@ -657,50 +633,51 @@ main {
   display: none;
 }
 
-/* With Undo beside it, Use keeps its label on one line: it and the stepper give up their spare
-   padding instead. */
-.use-row:has(.use-undo:not([hidden])) .btn.big {
-  padding-inline: 8px;
-  white-space: nowrap;
+.archive-row {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  margin-top: 10px;
 }
 
-.use-row:has(.use-undo:not([hidden])) .stepper .btn {
-  width: 44px;
+.archive-row .btn {
+  flex: 1;
 }
 
-.undo-icon {
+.archived {
+  margin-top: 20px;
+}
+
+.archived summary {
+  list-style: none;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.archived summary::-webkit-details-marker {
   display: none;
 }
 
-/* On the narrowest phones Undo is an arrow, so a passenger pass's stepper, Use and Undo still fit
-   on one row. */
-@media (max-width: 374px) {
-  .use-row:has(.use-undo:not([hidden])) {
-    gap: 6px;
-  }
+.archived summary::before {
+  content: "▸";
+  width: 1em;
+}
 
-  .use-row:has(.use-undo:not([hidden])) .btn.big {
-    padding-inline: 4px;
-    font-size: 16px;
-  }
+.archived[open] summary::before {
+  content: "▾";
+}
 
-  .use-row:has(.use-undo:not([hidden])) .stepper .btn {
-    width: 40px;
-  }
+.archived .pass-list {
+  margin-top: 8px;
+}
 
-  .use-undo {
-    min-width: 44px;
-    padding: 0;
-  }
-
-  .undo-icon {
-    display: inline;
-    font-size: 24px;
-  }
-
-  .undo-text {
-    display: none;
-  }
+.archived .pass-card {
+  opacity: 0.75;
 }
 
 .pass-actions {

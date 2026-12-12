@@ -91,6 +91,12 @@ describe('readOp', () => {
     expect(readOp({ ...base, t: 'device', by: '' })).not.toBeNull(); // a phone whose person gave no name
   });
 
+  it('reads an archived pass, and nothing but true as archived', () => {
+    expect(readOp(passOp({ archived: true }))).toMatchObject({ pass: { archived: true } });
+    expect(readOp(passOp({ archived: false }))).toBeNull();
+    expect(readOp(passOp({ archived: 'yes' }))).toBeNull();
+  });
+
   it('drops fields it doesn’t know, and puts events in time order', () => {
     const events = [
       { at: 9000, by: 'Mike', type: 'set', n: 12, undone: true, extra: 1 },

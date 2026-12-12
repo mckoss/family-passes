@@ -76,8 +76,8 @@ Every op has `v: 1`, `t` (its type), `at` (milliseconds since 1970 on the sendin
 - `pass` is a `Pass` from `src/passes.ts` without its local `id`. `events` may hold only the events that are new or changed since the sender last synced; details are always sent whole.
 - `kind` is `vehicle`, `passenger` or `other`. A ferry pass has a `total` of at least 1. A pass of kind `other` may have a `total` of 0, which means it isn't counted.
 - `number` is what the pass's code holds. A pass with no code has a made-up number starting with `nocode-`, which is never shown; it is there because passes are matched by number.
-- Optional details: `notes` (text, at most 500 characters) and `photo` (a photo ID, see "Encrypted photos"). A pass without one has no such field. Like the other details, they come from the copy with the later `editedAt`, so a later edit can also remove them.
-- A phone running a version from before these existed ignores a pass of kind `other`, and drops `notes` and `photo` from a pass it does read. If such a phone then edits that pass, the notes and photo are lost for everyone.
+- Optional details: `notes` (text, at most 500 characters), `photo` (a photo ID, see "Encrypted photos") and `archived` (`true` for a pass that was put away, listed apart from the others). A pass without one has no such field. Like the other details, they come from the copy with the later `editedAt`, so a later edit can also remove them; archiving a pass, or moving it back, is such an edit.
+- A phone running a version from before these existed ignores a pass of kind `other`, and drops `notes`, `photo` and `archived` from a pass it does read. If such a phone then edits that pass, those details are lost for everyone.
 - Applying it merges it into the local passes with `mergePasses`: events are united (an event undone on either side stays undone), details come from the copy with the later `editedAt`, `createdAt` becomes the earlier of the two, and `addedBy` comes from the copy with the earlier `createdAt`.
 - It is ignored when a tombstone exists for the number with `at >= pass.createdAt` (see `remove`).
 

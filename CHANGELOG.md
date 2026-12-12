@@ -2,6 +2,14 @@
 
 All notable changes are listed here. The app follows [Semantic Versioning](https://semver.org/).
 
+## 1.5.0
+
+- **A used-up pass can be archived.** Once a pass has no rides left, "Archive pass" appears under its Use button.
+  - Archived passes are listed apart, under "Archived passes" below the passes in use, and are left out of the tabs for switching passes.
+  - An archived pass still shows its code, "Check on WSF" and "Correct count", in case its count was wrong. "Move back to passes" returns it to the list.
+  - Archiving, and moving back, reach every phone in the family.
+- **No more rider count on passenger passes.** The − and + buttons are gone, because they were too easy to hit by mistake. Use always takes one ride; for several people walking on, tap it once for each. Undo beside it takes back the last tap.
+
 ## 1.4.3
 
 - **Undo is a small button right beside "Use"**, on the same row, in place of the line of text under it. It appears only after you use a ride or correct the count, and the Use button narrows to make room for it.

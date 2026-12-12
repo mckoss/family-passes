@@ -120,7 +120,6 @@ test('a punch card counts its uses down, with its code shown', async ({ page }) 
   expect(await scanShownCode(page)).toBe('SWIM-10-7731');
   await expect(remaining(page)).toHaveText('10 uses');
   await expect(page.locator('#log-empty')).toHaveText('No uses yet. They are listed here with who recorded them and when.');
-  await expect(page.locator('#stepper')).toBeHidden();
   await page.click('#use');
   await expect(page.locator('#use-undo')).toBeVisible();
   await expect(remaining(page)).toHaveText('9 uses');
