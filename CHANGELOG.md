@@ -2,6 +2,10 @@
 
 All notable changes are listed here. The app follows [Semantic Versioning](https://semver.org/).
 
+## 1.5.1
+
+- **No more talk of reloading a pass**, which WSF doesn't offer. A used-up pass now just says "No rides left on this pass.", the store link reads "Buy a pass at WSF", and "Check on WSF" is described as a way to see the pass.
+
 ## 1.5.0
 
 - **A used-up pass can be archived.** Once a pass has no rides left, "Archive pass" appears under its Use button.

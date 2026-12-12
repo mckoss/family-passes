@@ -401,7 +401,7 @@ function renderPass(p: Pass): void {
       ? 'Archived. If you think its count is wrong, check it on WSF, correct the count, and move it back to your passes.'
       : 'Archived. Move it back to your passes to use it again.';
   else if (e.state === 'expired') message = ferry ? 'This pass has expired. The terminal will probably reject it.' : 'This pass has expired.';
-  else if (empty) message = ferry ? 'No rides left on this pass. Reload it or buy a new one at WSF.' : 'No uses left on this pass.';
+  else if (empty) message = ferry ? 'No rides left on this pass.' : 'No uses left on this pass.';
   else if (e.state === 'soon') message = `${expiryText(e.days!)}.${counted ? ` Unused ${ferry ? 'rides' : 'uses'} are lost after that.` : ''}`;
   notice.hidden = !message;
   notice.textContent = message;
